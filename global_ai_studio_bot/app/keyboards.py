@@ -1,14 +1,24 @@
 """Telegram inline keyboard builders for GLOBAL AI STUDIO."""
 from __future__ import annotations
 
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup
+from telegram import InlineKeyboardButton, InlineKeyboardMarkup, WebAppInfo
 
 from app.config import QUALITY_OPTIONS, SUPPORTED_FORMATS, SUPPORTED_GENRES
 from app.i18n import SUPPORTED_LANGUAGES, tr
 
 
-def main_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
+def main_menu_keyboard(lang: str, miniapp_url: str = "") -> InlineKeyboardMarkup:
+    rows = []
+    if miniapp_url.startswith("https://"):
+        label = (
+            "🎬 Open Studio Mini App"
+            if lang == "en"
+            else "🎬 ስቱድዮ Mini App ክፈት"
+            if lang == "ti"
+            else "🎬 ስቱዲዮ Mini App ክፈት"
+        )
+        rows.append([InlineKeyboardButton(label, web_app=WebAppInfo(url=miniapp_url))])
+    rows.extend(
         [
             [
                 InlineKeyboardButton(tr(lang, "menu_text_video"), callback_data="svc:text_to_video"),
@@ -35,6 +45,7 @@ def main_menu_keyboard(lang: str) -> InlineKeyboardMarkup:
             ],
         ]
     )
+    return InlineKeyboardMarkup(rows)
 
 
 def language_keyboard(lang: str) -> InlineKeyboardMarkup:

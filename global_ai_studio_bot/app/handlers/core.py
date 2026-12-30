@@ -24,7 +24,7 @@ def _deps(context: ContextTypes.DEFAULT_TYPE) -> tuple[Settings, Database]:
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
-    _, db = _deps(context)
+    settings, db = _deps(context)
     tg_user = update.effective_user
     if tg_user is None or update.message is None:
         return
@@ -39,7 +39,7 @@ async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> N
         f"• ትግርኛ: እንቋዕ ብደሓን መጻእኩም\n"
         f"• አማርኛ: እንኳን በደህና መጡ"
     )
-    await update.message.reply_text(welcome, reply_markup=main_menu_keyboard(lang))
+    await update.message.reply_text(welcome, reply_markup=main_menu_keyboard(lang, settings.miniapp_url))
 
 
 async def help_command(update: Update, context: ContextTypes.DEFAULT_TYPE) -> None:
@@ -94,14 +94,14 @@ async def handle_nav_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
         return
     await query.answer()
 
-    _, db = _deps(context)
+    settings, db = _deps(context)
     user = db.ensure_user(update.effective_user.id, update.effective_user.first_name)
     lang = user["language"]
     data = query.data or ""
 
     if data == "nav:home":
         context.user_data.pop("pending_action", None)
-        await query.edit_message_text(tr(lang, "welcome"), reply_markup=main_menu_keyboard(lang))
+        await query.edit_message_text(tr(lang, "welcome"), reply_markup=main_menu_keyboard(lang, settings.miniapp_url))
     elif data == "nav:language":
         await query.edit_message_text(tr(lang, "choose_lang"), reply_markup=language_keyboard(lang))
     elif data.startswith("set_lang:"):
@@ -110,7 +110,7 @@ async def handle_nav_callback(update: Update, context: ContextTypes.DEFAULT_TYPE
             db.update_user_pref(update.effective_user.id, "language", new_lang)
             await query.edit_message_text(
                 f"{tr(new_lang, 'lang_updated')}\n\n{tr(new_lang, 'welcome')}",
-                reply_markup=main_menu_keyboard(new_lang),
+                reply_markup=main_menu_keyboard(new_lang, settings.miniapp_url),
             )
     elif data == "nav:settings":
         await query.edit_message_text(_format_settings(user), reply_markup=settings_keyboard(lang))

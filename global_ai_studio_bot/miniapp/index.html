@@ -1,0 +1,281 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <title>GLOBAL AI STUDIO — Mini App</title>
+    <script src="https://telegram.org/js/telegram-web-app.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/styles.css" />
+  </head>
+  <body>
+    <div class="app-shell">
+      <!-- Header -->
+      <header class="top-bar">
+        <div class="brand-wrap">
+          <div class="brand-title">GLOBAL AI STUDIO</div>
+          <div class="brand-sub" id="quota-label">Telegram Mini App</div>
+        </div>
+        <button type="button" class="lang-chip" id="quick-lang-btn" aria-label="Open language settings">
+          ትግ · EN · አማ
+        </button>
+      </header>
+
+      <!-- Honest Backend Status Banner -->
+      <div class="status-banner" id="backend-banner" role="status">
+        Loading backend capabilities...
+      </div>
+
+      <!-- Auth Notice when opened outside Telegram -->
+      <div class="warn-banner hidden" id="telegram-warning" role="alert">
+        Open this Mini App from <strong>@GlobalAIStudio2027Bot</strong> in Telegram to connect your account and run backend features.
+      </div>
+
+      <!-- Main Panels -->
+      <main class="content">
+        <!-- Text-to-Video -->
+        <section class="panel active" id="panel-text-video" data-tab="text-video">
+          <div class="panel-head">
+            <h1 data-i18n="tv_title">Text-to-Video</h1>
+            <p class="panel-desc" id="tv-mode-note">
+              Creates a watermarked MP4 storyboard preview via FFmpeg unless a paid video API is connected.
+            </p>
+          </div>
+          <form class="card" id="form-text-video">
+            <label for="tv-prompt" data-i18n="prompt_label">Scene Description</label>
+            <textarea
+              id="tv-prompt"
+              rows="4"
+              maxlength="800"
+              placeholder="Golden hour view over green mountain highlands..."
+              required
+            ></textarea>
+
+            <div class="meta-row" id="tv-meta-row">9:16 · 480p · Cinematic</div>
+
+            <button type="submit" class="primary-btn" id="btn-text-video" data-i18n="tv_cta">
+              Generate Preview Video
+            </button>
+          </form>
+          <div class="result-box hidden" id="res-text-video"></div>
+        </section>
+
+        <!-- Image-to-Video -->
+        <section class="panel" id="panel-image-video" data-tab="image-video">
+          <div class="panel-head">
+            <h1 data-i18n="iv_title">Image-to-Video</h1>
+            <p class="panel-desc" id="iv-mode-note">
+              Upload a photo (max 5 MB) to create a watermarked MP4 zoom preview via FFmpeg.
+            </p>
+          </div>
+          <form class="card" id="form-image-video">
+            <label for="iv-file" data-i18n="photo_label">Choose Photo</label>
+            <input type="file" id="iv-file" accept="image/jpeg,image/png,image/webp" required />
+            <img id="iv-preview" class="upload-preview hidden" alt="Selected source photo" />
+
+            <label for="iv-prompt" data-i18n="caption_label">Motion / Scene Note</label>
+            <textarea
+              id="iv-prompt"
+              rows="3"
+              maxlength="800"
+              placeholder="Slow cinematic zoom across the scene..."
+            ></textarea>
+
+            <button type="submit" class="primary-btn" id="btn-image-video" data-i18n="iv_cta">
+              Animate Preview Video
+            </button>
+          </form>
+          <div class="result-box hidden" id="res-image-video"></div>
+        </section>
+
+        <!-- Script Writer -->
+        <section class="panel" id="panel-script" data-tab="script">
+          <div class="panel-head">
+            <h1 data-i18n="sc_title">AI Script Writer</h1>
+            <p class="panel-desc" id="sc-mode-note">
+              Writes a 3-scene video script using Gemini when GEMINI_API_KEY is configured on Railway.
+            </p>
+          </div>
+          <form class="card" id="form-script">
+            <label for="sc-prompt" data-i18n="topic_label">Video Topic or Idea</label>
+            <textarea
+              id="sc-prompt"
+              rows="4"
+              maxlength="800"
+              placeholder="Write a 20-second documentary intro about Ethiopian coffee..."
+              required
+            ></textarea>
+
+            <button type="submit" class="primary-btn" id="btn-script" data-i18n="sc_cta">
+              Write Script
+            </button>
+          </form>
+          <div class="result-box hidden" id="res-script"></div>
+        </section>
+
+        <!-- Voice Generator -->
+        <section class="panel" id="panel-voice" data-tab="voice">
+          <div class="panel-head">
+            <h1 data-i18n="vo_title">AI Voice Generator</h1>
+            <p class="panel-desc" data-i18n="vo_desc">
+              Real MP3 speech via edge-tts for English &amp; Amharic (Male/Female). Tigrinya currently falls back to Amharic voice with a notice.
+            </p>
+          </div>
+          <form class="card" id="form-voice">
+            <label for="vo-text" data-i18n="voice_text_label">Text to Speak (max 600 chars)</label>
+            <textarea
+              id="vo-text"
+              rows="4"
+              maxlength="600"
+              placeholder="Welcome to GLOBAL AI STUDIO..."
+              required
+            ></textarea>
+
+            <label for="vo-gender" data-i18n="voice_gender_label">Voice Gender</label>
+            <select id="vo-gender">
+              <option value="female">Female</option>
+              <option value="male">Male</option>
+            </select>
+
+            <button type="submit" class="primary-btn" id="btn-voice" data-i18n="vo_cta">
+              Generate Voice MP3
+            </button>
+          </form>
+          <div class="result-box hidden" id="res-voice"></div>
+        </section>
+
+        <!-- AI Movie Maker -->
+        <section class="panel" id="panel-movie" data-tab="movie">
+          <div class="panel-head">
+            <h1 data-i18n="mv_title">AI Movie Maker</h1>
+            <p class="panel-desc" data-i18n="mv_desc">
+              Combines a 3-scene script, voice narration, and watermarked storyboard MP4 preview in one run.
+            </p>
+          </div>
+          <form class="card" id="form-movie">
+            <label for="mv-idea" data-i18n="story_label">Story Idea</label>
+            <textarea
+              id="mv-idea"
+              rows="4"
+              maxlength="800"
+              placeholder="A young photographer discovers sunrise above the mountain plateaus..."
+              required
+            ></textarea>
+
+            <button type="submit" class="primary-btn" id="btn-movie" data-i18n="mv_cta">
+              Create Mini Movie Preview
+            </button>
+          </form>
+          <div class="result-box hidden" id="res-movie"></div>
+        </section>
+
+        <!-- Language & Studio Settings -->
+        <section class="panel" id="panel-settings" data-tab="settings">
+          <div class="panel-head">
+            <h1 data-i18n="st_title">Language Settings</h1>
+            <p class="panel-desc" data-i18n="st_desc">
+              Your choices sync directly with @GlobalAIStudio2027Bot on Railway.
+            </p>
+          </div>
+          <form class="card" id="form-settings">
+            <label for="set-lang" data-i18n="lang_label">Language</label>
+            <select id="set-lang">
+              <option value="ti">ትግርኛ (Tigrinya)</option>
+              <option value="en">English</option>
+              <option value="am">አማርኛ (Amharic)</option>
+            </select>
+
+            <div class="two-col">
+              <div>
+                <label for="set-format" data-i18n="format_label">Format</label>
+                <select id="set-format">
+                  <option value="9:16">9:16 Vertical</option>
+                  <option value="16:9">16:9 Landscape</option>
+                  <option value="1:1">1:1 Square</option>
+                </select>
+              </div>
+              <div>
+                <label for="set-quality" data-i18n="quality_label">Quality</label>
+                <select id="set-quality">
+                  <option value="480p">480p (Fast)</option>
+                  <option value="720p">720p (HD)</option>
+                  <option value="1080p">1080p (Pro)</option>
+                  <option value="4k">4K (Future)</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="two-col">
+              <div>
+                <label for="set-voice" data-i18n="voice_gender_label">Voice Gender</label>
+                <select id="set-voice">
+                  <option value="female">Female</option>
+                  <option value="male">Male</option>
+                </select>
+              </div>
+              <div>
+                <label for="set-genre" data-i18n="genre_label">Genre</label>
+                <select id="set-genre">
+                  <option value="cinematic">Cinematic</option>
+                  <option value="documentary">Documentary</option>
+                  <option value="education">Education</option>
+                  <option value="music">Music</option>
+                  <option value="news">News</option>
+                  <option value="story">Story</option>
+                  <option value="business">Business</option>
+                </select>
+              </div>
+            </div>
+
+            <p class="honest-note" data-i18n="payments_note">
+              Payments (Telebirr, Bank of Abyssinia, CBE) are not enabled yet during this prototype stage.
+            </p>
+
+            <button type="submit" class="primary-btn" id="btn-save-settings" data-i18n="save_cta">
+              Save Settings
+            </button>
+          </form>
+          <div class="result-box hidden" id="res-settings"></div>
+        </section>
+      </main>
+
+      <!-- Bottom Android Navigation -->
+      <nav class="bottom-nav" aria-label="Mini App navigation">
+        <button type="button" class="nav-btn active" data-target="text-video">
+          <span class="nav-icon" aria-hidden="true">▶</span>
+          <span data-i18n="nav_tv">Video</span>
+        </button>
+        <button type="button" class="nav-btn" data-target="image-video">
+          <span class="nav-icon" aria-hidden="true">▣</span>
+          <span data-i18n="nav_iv">Image</span>
+        </button>
+        <button type="button" class="nav-btn" data-target="script">
+          <span class="nav-icon" aria-hidden="true">✎</span>
+          <span data-i18n="nav_sc">Script</span>
+        </button>
+        <button type="button" class="nav-btn" data-target="voice">
+          <span class="nav-icon" aria-hidden="true">♪</span>
+          <span data-i18n="nav_vo">Voice</span>
+        </button>
+        <button type="button" class="nav-btn" data-target="movie">
+          <span class="nav-icon" aria-hidden="true">▤</span>
+          <span data-i18n="nav_mv">Movie</span>
+        </button>
+        <button type="button" class="nav-btn" data-target="settings">
+          <span class="nav-icon" aria-hidden="true">⚙</span>
+          <span data-i18n="nav_st">Lang</span>
+        </button>
+      </nav>
+    </div>
+
+    <script src="/app.js"></script>
+  </body>
+</html>

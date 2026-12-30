@@ -54,13 +54,35 @@ async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> N
         )
 
 
+async def _post_init(application: Application) -> None:
+    """Start the HTTPS Mini App server alongside polling on the same Railway service."""
+    from miniapp_server import start_miniapp_server
+
+    settings: Settings = application.bot_data["settings"]
+    db: Database = application.bot_data["db"]
+    runner = await start_miniapp_server(settings, db)
+    application.bot_data["miniapp_runner"] = runner
+
+
+async def _post_shutdown(application: Application) -> None:
+    runner = application.bot_data.get("miniapp_runner")
+    if runner is not None:
+        await runner.cleanup()
+
+
 def build_application(settings: Settings) -> Application:
     settings.ensure_dirs()
     settings.validate_for_bot()
 
     db = Database(settings.database_path, settings.default_daily_free_credits)
 
-    app = Application.builder().token(settings.telegram_bot_token).build()
+    app = (
+        Application.builder()
+        .token(settings.telegram_bot_token)
+        .post_init(_post_init)
+        .post_shutdown(_post_shutdown)
+        .build()
+    )
     app.bot_data["settings"] = settings
     app.bot_data["db"] = db
 
@@ -82,10 +104,10 @@ def build_application(settings: Settings) -> Application:
     app.add_handler(CommandHandler("unban", unban_command))
     app.add_handler(CommandHandler("broadcast", broadcast_command))
 
-    # Inline button callbacks
+    # Inline button callbacks (register nav:history before the generic nav: handler)
+    app.add_handler(CallbackQueryHandler(handle_history_callback, pattern=r"^(hist:|nav:history$)"))
     app.add_handler(CallbackQueryHandler(handle_nav_callback, pattern=r"^(nav:|set_)"))
     app.add_handler(CallbackQueryHandler(handle_service_callback, pattern=r"^svc:"))
-    app.add_handler(CallbackQueryHandler(handle_history_callback, pattern=r"^hist:"))
 
     # Stage 2 — Content messages (photos & prompts)
     app.add_handler(MessageHandler(filters.PHOTO, handle_photo_message))

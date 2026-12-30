@@ -116,6 +116,17 @@ class Settings:
     default_daily_free_credits: int = field(default_factory=lambda: max(1, int(os.getenv("DEFAULT_DAILY_FREE_CREDITS", "3"))))
     max_prompt_length: int = field(default_factory=lambda: max(100, int(os.getenv("MAX_PROMPT_LENGTH", "800"))))
     max_requests_per_minute: int = field(default_factory=lambda: max(2, int(os.getenv("MAX_REQUESTS_PER_MINUTE", "10"))))
+    port: int = field(default_factory=lambda: int(os.getenv("PORT", "8080")))
+    miniapp_url: str = field(
+        default_factory=lambda: (
+            os.getenv("MINIAPP_URL", "").strip()
+            or (
+                f"https://{os.getenv('RAILWAY_PUBLIC_DOMAIN', '').strip()}"
+                if os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
+                else ""
+            )
+        )
+    )
     log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").upper())
 
     def ensure_dirs(self) -> None:

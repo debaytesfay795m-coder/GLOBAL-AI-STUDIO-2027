@@ -5,12 +5,12 @@
   --muted: var(--tg-theme-hint-color, #94a3b8);
   --accent: var(--tg-theme-button-color, #0284c7);
   --accent-text: var(--tg-theme-button-text-color, #ffffff);
-  --border: rgba(148, 163, 184, 0.22);
+  --border: rgba(148, 163, 184, 0.24);
   --warn-bg: rgba(217, 119, 6, 0.16);
   --warn-text: #fde68a;
-  --err-bg: rgba(220, 38, 38, 0.16);
+  --err-bg: rgba(220, 38, 38, 0.18);
   --err-text: #fecaca;
-  --ok-bg: rgba(22, 163, 74, 0.16);
+  --ok-bg: rgba(22, 163, 74, 0.18);
   --ok-text: #bbf7d0;
   --radius: 14px;
 }
@@ -29,6 +29,7 @@ body {
   font-family: "Plus Jakarta Sans", "Noto Sans Ethiopic", system-ui, -apple-system, sans-serif;
   line-height: 1.5;
   overflow-x: hidden;
+  -webkit-text-size-adjust: 100%;
 }
 
 body.light-theme {
@@ -36,10 +37,18 @@ body.light-theme {
   --surface: var(--tg-theme-secondary-bg-color, #ffffff);
   --text: var(--tg-theme-text-color, #0f172a);
   --muted: var(--tg-theme-hint-color, #475569);
-  --border: rgba(15, 23, 42, 0.12);
+  --border: rgba(15, 23, 42, 0.14);
   --warn-text: #92400e;
   --err-text: #991b1b;
   --ok-text: #166534;
+}
+
+button,
+input,
+select,
+textarea,
+a {
+  touch-action: manipulation;
 }
 
 .app-shell {
@@ -48,7 +57,7 @@ body.light-theme {
   margin: 0 auto;
   display: flex;
   flex-direction: column;
-  padding-bottom: calc(74px + env(safe-area-inset-bottom, 0px));
+  padding-bottom: calc(78px + env(safe-area-inset-bottom, 0px));
 }
 
 .top-bar {
@@ -84,8 +93,8 @@ body.light-theme {
 }
 
 .lang-chip {
-  min-height: 36px;
-  padding: 6px 10px;
+  min-height: 40px;
+  padding: 6px 12px;
   border-radius: 10px;
   border: 1px solid var(--border);
   background: var(--bg);
@@ -94,6 +103,31 @@ body.light-theme {
   font-weight: 600;
   white-space: nowrap;
   cursor: pointer;
+}
+
+.quick-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+  padding: 12px 16px 0;
+}
+
+.quick-btn {
+  min-height: 44px;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  color: var(--text);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quick-btn.active {
+  background: var(--accent);
+  color: var(--accent-text);
+  border-color: var(--accent);
 }
 
 .status-banner,
@@ -120,7 +154,7 @@ body.light-theme {
 
 .content {
   flex: 1;
-  padding: 14px 16px 20px;
+  padding: 14px 16px 24px;
 }
 
 .panel {
@@ -176,15 +210,27 @@ input[type="file"] {
   padding: 11px 12px;
 }
 
+input[type="file"] {
+  min-height: 48px;
+  cursor: pointer;
+}
+
 textarea {
   resize: vertical;
   min-height: 92px;
 }
 
 textarea:focus,
-select:focus {
+select:focus,
+input[type="file"]:focus,
+button:focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
+}
+
+.file-meta {
+  font-size: 12px;
+  color: var(--muted);
 }
 
 .two-col {
@@ -206,7 +252,7 @@ select:focus {
 }
 
 .primary-btn {
-  min-height: 46px;
+  min-height: 48px;
   width: 100%;
   border: none;
   border-radius: 12px;
@@ -217,6 +263,10 @@ select:focus {
   font-weight: 600;
   cursor: pointer;
   margin-top: 4px;
+}
+
+.primary-btn:active {
+  opacity: 0.88;
 }
 
 .primary-btn:disabled {
@@ -271,7 +321,7 @@ select:focus {
 .download-link {
   display: inline-block;
   margin-top: 10px;
-  padding: 9px 14px;
+  padding: 10px 14px;
   border-radius: 10px;
   background: var(--accent);
   color: var(--accent-text);
@@ -310,6 +360,10 @@ select:focus {
   gap: 2px;
   border-radius: 10px;
   cursor: pointer;
+}
+
+.nav-btn > * {
+  pointer-events: none;
 }
 
 .nav-btn.active {

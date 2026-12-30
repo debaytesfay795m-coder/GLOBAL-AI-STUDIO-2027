@@ -1,19 +1,12 @@
 /* GLOBAL AI STUDIO — Telegram Mini App Client (Android-first) */
-(() => {
-  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+(function () {
+  "use strict";
 
-  if (tg) {
-    tg.ready();
-    tg.expand();
-    if (tg.colorScheme === "light") {
-      document.body.classList.add("light-theme");
-    }
-    tg.onEvent("themeChanged", () => {
-      document.body.classList.toggle("light-theme", tg.colorScheme === "light");
-    });
-  }
+  var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+  var ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
+  var VALID_TABS = ["text-video", "image-video", "script", "voice", "movie", "settings"];
 
-  const I18N = {
+  var I18N = {
     en: {
       tv_title: "Text-to-Video",
       iv_title: "Image-to-Video",
@@ -27,7 +20,7 @@
       st_title: "Language Settings",
       st_desc: "Your choices sync directly with @GlobalAIStudio2027Bot on Railway.",
       prompt_label: "Scene Description",
-      photo_label: "Choose Photo",
+      photo_label: "Choose Photo (max 5 MB)",
       caption_label: "Motion / Scene Note",
       topic_label: "Video Topic or Idea",
       voice_text_label: "Text to Speak (max 600 chars)",
@@ -53,6 +46,12 @@
       nav_st: "Lang",
       saved_ok: "Settings saved to your Telegram profile.",
       working: "Working... please wait",
+      need_prompt: "Please enter a prompt or description first.",
+      need_image: "Please choose a JPG, PNG, or WebP photo first.",
+      image_too_big: "Image is larger than 5 MB. Please choose a smaller photo.",
+      image_bad_type: "Unsupported image format. Please choose JPG, PNG, or WebP.",
+      open_in_tg:
+        "This action requires Telegram authentication. Open @GlobalAIStudio2027Bot in Telegram and tap Open Studio Mini App.",
     },
     ti: {
       tv_title: "ካብ ጽሑፍ ቪድዮ",
@@ -66,7 +65,7 @@
       st_title: "ቋንቋን ቅንብራትን",
       st_desc: "ቅንብራትኩም ምስ @GlobalAIStudio2027Bot ኣብ Railway ብቐጥታ ይዛመድ።",
       prompt_label: "መግለጺ ትርኢት",
-      photo_label: "ስእሊ ምረጹ",
+      photo_label: "ስእሊ ምረጹ (ክሳብ 5 MB)",
       caption_label: "መግለጺ ምንቅስቓስ",
       topic_label: "ኣርእስቲ ወይ ሓሳብ",
       voice_text_label: "ናብ ድምጺ ዝቕየር ጽሑፍ (ክሳብ 600 ፊደላት)",
@@ -91,6 +90,12 @@
       nav_st: "ቋንቋ",
       saved_ok: "ቅንብራትኩም ኣብ Telegram ፕሮፋይልኩም ተዓቂቡ ኣሎ።",
       working: "ይስራሕ ኣሎ... በጃኹም ተጸበዩ",
+      need_prompt: "በጃኹም መጀመርታ ጽሑፍ ወይ መግለጺ ኣእትዉ።",
+      need_image: "በጃኹም መጀመርታ JPG/PNG/WebP ስእሊ ምረጹ።",
+      image_too_big: "እቲ ስእሊ ካብ 5 MB ዝዓቢ እዩ። ንእሽቶ ስእሊ ምረጹ።",
+      image_bad_type: "ዘይድገፍ ዓይነት ስእሊ እዩ። JPG፣ PNG ወይ WebP ምረጹ።",
+      open_in_tg:
+        "እዚ ስራሕ ናይ Telegram ምርግጋጽ የድልዮ። ኣብ Telegram ናብ @GlobalAIStudio2027Bot ኣቲኹም Open Studio Mini App ጠውቑ።",
     },
     am: {
       tv_title: "ከጽሑፍ ቪዲዮ",
@@ -104,7 +109,7 @@
       st_title: "ቋንቋ እና ቅንብሮች",
       st_desc: "ምርጫዎችዎ በRailway ላይ ከ@GlobalAIStudio2027Bot ጋር በቀጥታ ይመሳሰላሉ።",
       prompt_label: "የትዕይንት መግለጫ",
-      photo_label: "ፎቶ ይምረጡ",
+      photo_label: "ፎቶ ይምረጡ (እስከ 5 MB)",
       caption_label: "የእንቅስቃሴ መግለጫ",
       topic_label: "ርዕስ ወይም ሀሳብ",
       voice_text_label: "ወደ ድምፅ የሚቀየር ጽሑፍ (እስከ 600 ፊደላት)",
@@ -129,397 +134,729 @@
       nav_st: "ቋንቋ",
       saved_ok: "ቅንብሮችዎ በTelegram መገለጫዎ ተቀምጠዋል።",
       working: "እየተሰራ ነው... እባክዎ ይጠብቁ",
+      need_prompt: "እባክዎ መጀመሪያ ጽሑፍ ወይም መግለጫ ያስገቡ።",
+      need_image: "እባክዎ መጀመሪያ JPG/PNG/WebP ፎቶ ይምረጡ።",
+      image_too_big: "ፎቶው ከ5 MB በላይ ነው። እባክዎ ትንሽ ፎቶ ይምረጡ።",
+      image_bad_type: "ያልተደገፈ የፎቶ አይነት ነው። JPG፣ PNG ወይም WebP ይምረጡ።",
+      open_in_tg:
+        "ይህ ተግባር የTelegram ማረጋገጫ ያስፈልገዋል። በTelegram ወደ @GlobalAIStudio2027Bot ገብተው Open Studio Mini App ይጫኑ።",
     },
   };
 
-  let currentLang = "en";
-  let currentPrefs = {
-    language: "en",
-    preferred_format: "9:16",
-    preferred_quality: "480p",
-    preferred_voice: "female",
-    preferred_genre: "cinematic",
-  };
-  let activeBlobUrls = [];
-
-  const getInitData = () => (tg && tg.initData ? tg.initData : "");
-  const authHeaders = () => ({
-    "X-Telegram-Init-Data": getInitData(),
-  });
-
-  function haptic() {
+  function init() {
+    var tg = null;
     try {
-      if (tg && tg.HapticFeedback) tg.HapticFeedback.selectionChanged();
-    } catch {
-      // Ignore outside Telegram
-    }
-  }
-
-  function applyLanguage(lang) {
-    currentLang = I18N[lang] ? lang : "en";
-    const dict = I18N[currentLang];
-    document.querySelectorAll("[data-i18n]").forEach((el) => {
-      const key = el.getAttribute("data-i18n");
-      if (dict[key]) el.textContent = dict[key];
-    });
-    updateMetaRow();
-  }
-
-  function updateMetaRow() {
-    const row = document.getElementById("tv-meta-row");
-    if (!row) return;
-    row.textContent = `${currentPrefs.preferred_format} · ${currentPrefs.preferred_quality} · ${currentPrefs.preferred_genre}`;
-  }
-
-  function showTab(target) {
-    haptic();
-    document.querySelectorAll(".panel").forEach((panel) => {
-      panel.classList.toggle("active", panel.getAttribute("data-tab") === target);
-    });
-    document.querySelectorAll(".nav-btn").forEach((btn) => {
-      btn.classList.toggle("active", btn.getAttribute("data-target") === target);
-    });
-    window.scrollTo({ top: 0, behavior: "smooth" });
-  }
-
-  document.querySelectorAll(".nav-btn").forEach((btn) => {
-    btn.addEventListener("click", () => showTab(btn.getAttribute("data-target")));
-  });
-  document.getElementById("quick-lang-btn").addEventListener("click", () => showTab("settings"));
-
-  function setResultMessage(id, text, kind = "") {
-    const box = document.getElementById(id);
-    if (!box) return;
-    box.className = `result-box ${kind}`.trim();
-    box.textContent = text;
-    box.classList.remove("hidden");
-  }
-
-  function renderMediaResult(id, blob, mime, filename, notice) {
-    const box = document.getElementById(id);
-    if (!box) return;
-    const url = URL.createObjectURL(blob);
-    activeBlobUrls.push(url);
-    box.className = "result-box";
-    box.innerHTML = "";
-
-    const tag = mime.startsWith("audio/") ? "audio" : "video";
-    const media = document.createElement(tag);
-    media.src = url;
-    media.controls = true;
-    media.playsInline = true;
-    media.className = "result-media";
-    box.appendChild(media);
-
-    const link = document.createElement("a");
-    link.href = url;
-    link.download = filename;
-    link.className = "download-link";
-    link.textContent = `Download ${filename}`;
-    box.appendChild(link);
-
-    if (notice) {
-      const note = document.createElement("div");
-      note.className = "result-note";
-      note.textContent = notice;
-      box.appendChild(note);
-    }
-    box.classList.remove("hidden");
-  }
-
-  function updateQuotaLabel(used, limit, plan) {
-    const el = document.getElementById("quota-label");
-    if (!el) return;
-    el.textContent = `${plan} · ${used}/${limit} today`;
-  }
-
-  async function loadBackendStatus() {
-    const banner = document.getElementById("backend-banner");
-    try {
-      const res = await fetch("/api/status");
-      const data = await res.json();
-      const videoStatus =
-        data.video_mode === "storyboard_demo"
-          ? "Video: Storyboard Demo (FFmpeg)"
-          : `Video: ${data.video_mode}`;
-      const scriptStatus = data.gemini_configured ? "Script: Gemini Ready" : "Script: Add GEMINI_API_KEY";
-      const voiceStatus = data.voice_available ? "Voice: edge-tts (EN/AM)" : "Voice: Unavailable";
-      banner.textContent = `${videoStatus} · ${scriptStatus} · ${voiceStatus}`;
-    } catch {
-      banner.textContent = "Could not reach backend status endpoint.";
-    }
-  }
-
-  async function loadProfile() {
-    if (!getInitData()) {
-      document.getElementById("telegram-warning").classList.remove("hidden");
-      return;
-    }
-    try {
-      const res = await fetch("/api/me", { headers: authHeaders() });
-      if (!res.ok) {
-        document.getElementById("telegram-warning").classList.remove("hidden");
-        return;
+      tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+      if (tg) {
+        if (typeof tg.ready === "function") tg.ready();
+        if (typeof tg.expand === "function") tg.expand();
+        if (tg.colorScheme === "light") {
+          document.body.classList.add("light-theme");
+        }
+        if (typeof tg.onEvent === "function") {
+          tg.onEvent("themeChanged", function () {
+            document.body.classList.toggle("light-theme", tg.colorScheme === "light");
+          });
+        }
       }
-      const user = await res.json();
-      currentPrefs = {
-        language: user.language || "en",
-        preferred_format: user.preferred_format || "9:16",
-        preferred_quality: user.preferred_quality || "480p",
-        preferred_voice: user.preferred_voice || "female",
-        preferred_genre: user.preferred_genre || "cinematic",
-      };
-      document.getElementById("set-lang").value = currentPrefs.language;
-      document.getElementById("set-format").value = currentPrefs.preferred_format;
-      document.getElementById("set-quality").value = currentPrefs.preferred_quality;
-      document.getElementById("set-voice").value = currentPrefs.preferred_voice;
-      document.getElementById("set-genre").value = currentPrefs.preferred_genre;
-      document.getElementById("vo-gender").value = currentPrefs.preferred_voice;
-      applyLanguage(currentPrefs.language);
-      updateQuotaLabel(user.daily_used, user.daily_limit, user.plan_name);
-    } catch {
-      document.getElementById("telegram-warning").classList.remove("hidden");
+    } catch (err) {
+      // Never block UI listeners if Telegram SDK throws on an older Android WebView
+      console.warn("Telegram WebApp init warning:", err);
     }
-  }
 
-  async function refreshQuota() {
-    if (!getInitData()) return;
-    try {
-      const res = await fetch("/api/me", { headers: authHeaders() });
-      if (res.ok) {
-        const user = await res.json();
-        updateQuotaLabel(user.daily_used, user.daily_limit, user.plan_name);
-      }
-    } catch {
-      // Ignore silent refresh failures
-    }
-  }
-
-  // Image preview
-  document.getElementById("iv-file").addEventListener("change", (ev) => {
-    const file = ev.target.files && ev.target.files[0];
-    const preview = document.getElementById("iv-preview");
-    if (!file) {
-      preview.classList.add("hidden");
-      return;
-    }
-    const url = URL.createObjectURL(file);
-    activeBlobUrls.push(url);
-    preview.src = url;
-    preview.classList.remove("hidden");
-  });
-
-  // Save Settings
-  document.getElementById("form-settings").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const btn = document.getElementById("btn-save-settings");
-    const payload = {
-      language: document.getElementById("set-lang").value,
-      preferred_format: document.getElementById("set-format").value,
-      preferred_quality: document.getElementById("set-quality").value,
-      preferred_voice: document.getElementById("set-voice").value,
-      preferred_genre: document.getElementById("set-genre").value,
+    var currentLang = "en";
+    var currentPrefs = {
+      language: "en",
+      preferred_format: "9:16",
+      preferred_quality: "480p",
+      preferred_voice: "female",
+      preferred_genre: "cinematic",
     };
+    var activeBlobUrls = [];
 
-    currentPrefs = payload;
-    applyLanguage(payload.language);
-    document.getElementById("vo-gender").value = payload.preferred_voice;
-
-    if (!getInitData()) {
-      setResultMessage("res-settings", "Preview language updated locally. Open inside Telegram to save to your profile.", "");
-      return;
+    function t(key) {
+      var bucket = I18N[currentLang] || I18N.en;
+      return bucket[key] || I18N.en[key] || key;
     }
 
-    btn.disabled = true;
-    try {
-      const res = await fetch("/api/settings", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify(payload),
+    function getInitData() {
+      return tg && typeof tg.initData === "string" ? tg.initData : "";
+    }
+
+    function authHeaders() {
+      var headers = {};
+      var initData = getInitData();
+      if (initData) headers["X-Telegram-Init-Data"] = initData;
+      return headers;
+    }
+
+    function apiUrl(path) {
+      return "./" + path.replace(/^\/+/, "");
+    }
+
+    function haptic() {
+      try {
+        if (
+          tg &&
+          tg.HapticFeedback &&
+          typeof tg.HapticFeedback.selectionChanged === "function" &&
+          typeof tg.isVersionAtLeast === "function" &&
+          tg.isVersionAtLeast("6.1")
+        ) {
+          tg.HapticFeedback.selectionChanged();
+        }
+      } catch (err) {
+        // Ignore outside Telegram
+      }
+    }
+
+    function safeScrollTop() {
+      try {
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (err) {
+        window.scrollTo(0, 0);
+      }
+    }
+
+    function updateMetaRow() {
+      var row = document.getElementById("tv-meta-row");
+      if (!row) return;
+      row.textContent =
+        currentPrefs.preferred_format +
+        " · " +
+        currentPrefs.preferred_quality +
+        " · " +
+        currentPrefs.preferred_genre;
+    }
+
+    function applyLanguage(lang) {
+      currentLang = I18N[lang] ? lang : "en";
+      var dict = I18N[currentLang];
+      var nodes = document.querySelectorAll("[data-i18n]");
+      for (var i = 0; i < nodes.length; i += 1) {
+        var el = nodes[i];
+        var key = el.getAttribute("data-i18n");
+        if (dict[key]) el.textContent = dict[key];
+      }
+      updateMetaRow();
+    }
+
+    function showTab(target, shouldScroll) {
+      if (VALID_TABS.indexOf(target) === -1) return;
+      haptic();
+
+      var panels = document.querySelectorAll(".panel");
+      for (var i = 0; i < panels.length; i += 1) {
+        panels[i].classList.toggle("active", panels[i].getAttribute("data-tab") === target);
+      }
+
+      var navButtons = document.querySelectorAll(".nav-btn");
+      for (var j = 0; j < navButtons.length; j += 1) {
+        var active = navButtons[j].getAttribute("data-target") === target;
+        navButtons[j].classList.toggle("active", active);
+        navButtons[j].setAttribute("aria-selected", active ? "true" : "false");
+      }
+
+      var quickButtons = document.querySelectorAll(".quick-btn");
+      for (var k = 0; k < quickButtons.length; k += 1) {
+        quickButtons[k].classList.toggle(
+          "active",
+          quickButtons[k].getAttribute("data-target") === target
+        );
+      }
+
+      // Focus the right input smoothly on Android when switching to Text-to-Video or Image-to-Video
+      if (window.location.hash !== "#" + target) {
+        try {
+          window.history.replaceState(null, "", "#" + target);
+        } catch (err) {
+          // Ignore restricted history APIs
+        }
+      }
+
+      if (shouldScroll !== false) safeScrollTop();
+    }
+
+    // Event delegation on bottom navigation (rock-solid on Android WebView)
+    var bottomNav = document.querySelector(".bottom-nav");
+    if (bottomNav) {
+      bottomNav.addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest(".nav-btn") : null;
+        if (btn) showTab(btn.getAttribute("data-target"), true);
       });
-      const data = await res.json();
-      if (!res.ok) {
-        setResultMessage("res-settings", data.error || "Could not save settings.", "error");
+    }
+
+    // Event delegation on quick action buttons (Text-to-Video / Image-to-Video)
+    var quickActions = document.querySelector(".quick-actions");
+    if (quickActions) {
+      quickActions.addEventListener("click", function (ev) {
+        var btn = ev.target.closest ? ev.target.closest(".quick-btn") : null;
+        if (btn) showTab(btn.getAttribute("data-target"), true);
+      });
+    }
+
+    var quickLangBtn = document.getElementById("quick-lang-btn");
+    if (quickLangBtn) {
+      quickLangBtn.addEventListener("click", function () {
+        showTab("settings", true);
+      });
+    }
+
+    window.addEventListener("hashchange", function () {
+      var hashTab = window.location.hash.replace(/^#/, "");
+      if (VALID_TABS.indexOf(hashTab) !== -1) showTab(hashTab, false);
+    });
+
+    function setResultMessage(id, text, kind) {
+      var box = document.getElementById(id);
+      if (!box) return;
+      box.className = "result-box" + (kind ? " " + kind : "");
+      box.textContent = text;
+      box.classList.remove("hidden");
+    }
+
+    function readApiError(res, fallback) {
+      return res
+        .text()
+        .then(function (raw) {
+          try {
+            var parsed = JSON.parse(raw);
+            if (parsed && parsed.error) return String(parsed.error);
+          } catch (err) {
+            // Non-JSON error page (for example 404 HTML when opened statically)
+          }
+          if (res.status === 401) return t("open_in_tg");
+          if (res.status === 404) {
+            return "Backend endpoint not found (HTTP 404). Make sure Railway is running bot.py with miniapp_server.py.";
+          }
+          if (res.status === 413) return t("image_too_big");
+          if (res.status === 429) return "Rate limit or daily allowance reached. Please try again later.";
+          if (res.status === 503) return "Service is temporarily unavailable or not configured on Railway yet.";
+          return fallback + " (HTTP " + res.status + ")";
+        })
+        .catch(function () {
+          return fallback + " (HTTP " + res.status + ")";
+        });
+    }
+
+    function renderMediaResult(id, blob, mime, filename, notice) {
+      var box = document.getElementById(id);
+      if (!box) return;
+      var url = URL.createObjectURL(blob);
+      activeBlobUrls.push(url);
+      box.className = "result-box";
+      box.innerHTML = "";
+
+      var tag = mime.indexOf("audio/") === 0 ? "audio" : "video";
+      var media = document.createElement(tag);
+      media.src = url;
+      media.controls = true;
+      media.playsInline = true;
+      media.className = "result-media";
+      box.appendChild(media);
+
+      var link = document.createElement("a");
+      link.href = url;
+      link.download = filename;
+      link.className = "download-link";
+      link.textContent = "Download " + filename;
+      box.appendChild(link);
+
+      if (notice) {
+        var note = document.createElement("div");
+        note.className = "result-note";
+        note.textContent = notice;
+        box.appendChild(note);
+      }
+      box.classList.remove("hidden");
+    }
+
+    function updateQuotaLabel(used, limit, plan) {
+      var el = document.getElementById("quota-label");
+      if (!el) return;
+      el.textContent = plan + " · " + used + "/" + limit + " today";
+    }
+
+    function loadBackendStatus() {
+      var banner = document.getElementById("backend-banner");
+      if (!banner) return;
+      fetch(apiUrl("api/status"))
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (data) {
+          var isDemo = data.video_is_demo || data.video_mode === "storyboard_demo";
+          var videoStatus = isDemo
+            ? "Video: Storyboard Demo (FFmpeg)"
+            : "Video: " + data.video_mode;
+          var scriptStatus = data.gemini_configured
+            ? "Script: Gemini Ready"
+            : "Script: Add GEMINI_API_KEY";
+          var voiceStatus = data.voice_available
+            ? "Voice: edge-tts (EN/AM)"
+            : "Voice: Unavailable";
+          banner.textContent = videoStatus + " · " + scriptStatus + " · " + voiceStatus;
+
+          var tvNote = document.getElementById("tv-mode-note");
+          var ivNote = document.getElementById("iv-mode-note");
+          if (tvNote && isDemo) {
+            tvNote.textContent =
+              "Demo mode active: renders a watermarked FFmpeg MP4 storyboard preview (not generative AI video yet).";
+          }
+          if (ivNote && isDemo) {
+            ivNote.textContent =
+              "Demo mode active: upload a JPG/PNG/WebP photo (max 5 MB) to create a watermarked FFmpeg zoom preview MP4.";
+          }
+        })
+        .catch(function () {
+          banner.textContent =
+            "Backend API not reachable right now. UI buttons still work, but generation requires the Railway server (bot.py + miniapp_server.py).";
+        });
+    }
+
+    function loadProfile() {
+      var warning = document.getElementById("telegram-warning");
+      if (!getInitData()) {
+        if (warning) warning.classList.remove("hidden");
         return;
       }
-      setResultMessage("res-settings", I18N[currentLang].saved_ok, "ok");
-    } catch {
-      setResultMessage("res-settings", "Network error while saving settings.", "error");
-    } finally {
-      btn.disabled = false;
+      fetch(apiUrl("api/me"), { headers: authHeaders() })
+        .then(function (res) {
+          if (!res.ok) throw new Error("HTTP " + res.status);
+          return res.json();
+        })
+        .then(function (user) {
+          if (warning) warning.classList.add("hidden");
+          currentPrefs = {
+            language: user.language || "en",
+            preferred_format: user.preferred_format || "9:16",
+            preferred_quality: user.preferred_quality || "480p",
+            preferred_voice: user.preferred_voice || "female",
+            preferred_genre: user.preferred_genre || "cinematic",
+          };
+          document.getElementById("set-lang").value = currentPrefs.language;
+          document.getElementById("set-format").value = currentPrefs.preferred_format;
+          document.getElementById("set-quality").value = currentPrefs.preferred_quality;
+          document.getElementById("set-voice").value = currentPrefs.preferred_voice;
+          document.getElementById("set-genre").value = currentPrefs.preferred_genre;
+          document.getElementById("vo-gender").value = currentPrefs.preferred_voice;
+          applyLanguage(currentPrefs.language);
+          updateQuotaLabel(user.daily_used, user.daily_limit, user.plan_name);
+        })
+        .catch(function () {
+          if (warning) warning.classList.remove("hidden");
+        });
     }
-  });
 
-  // Text-to-Video
-  document.getElementById("form-text-video").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const btn = document.getElementById("btn-text-video");
-    const prompt = document.getElementById("tv-prompt").value.trim();
-    btn.disabled = true;
-    setResultMessage("res-text-video", I18N[currentLang].working);
-    try {
-      const res = await fetch("/api/video", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ prompt }),
+    function refreshQuota() {
+      if (!getInitData()) return;
+      fetch(apiUrl("api/me"), { headers: authHeaders() })
+        .then(function (res) {
+          return res.ok ? res.json() : null;
+        })
+        .then(function (user) {
+          if (user) updateQuotaLabel(user.daily_used, user.daily_limit, user.plan_name);
+        })
+        .catch(function () {
+          // Silent refresh failure
+        });
+    }
+
+    // Image preview & validation
+    var ivFileInput = document.getElementById("iv-file");
+    if (ivFileInput) {
+      ivFileInput.addEventListener("change", function (ev) {
+        var file = ev.target.files && ev.target.files[0];
+        var preview = document.getElementById("iv-preview");
+        var meta = document.getElementById("iv-file-meta");
+        if (!file) {
+          preview.classList.add("hidden");
+          meta.classList.add("hidden");
+          return;
+        }
+        if (file.type && ALLOWED_IMAGE_TYPES.indexOf(file.type) === -1) {
+          setResultMessage("res-image-video", t("image_bad_type"), "error");
+          ev.target.value = "";
+          preview.classList.add("hidden");
+          meta.classList.add("hidden");
+          return;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          setResultMessage("res-image-video", t("image_too_big"), "error");
+          ev.target.value = "";
+          preview.classList.add("hidden");
+          meta.classList.add("hidden");
+          return;
+        }
+        var url = URL.createObjectURL(file);
+        activeBlobUrls.push(url);
+        preview.src = url;
+        preview.classList.remove("hidden");
+        meta.textContent = file.name + " (" + (file.size / 1024).toFixed(0) + " KB)";
+        meta.classList.remove("hidden");
+        var resBox = document.getElementById("res-image-video");
+        if (resBox && resBox.classList.contains("error")) resBox.classList.add("hidden");
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setResultMessage("res-text-video", err.error || "Video preview failed.", "error");
-        return;
-      }
-      const notice = res.headers.get("X-Studio-Notice") || "";
-      const blob = await res.blob();
-      renderMediaResult("res-text-video", blob, "video/mp4", "global_ai_studio_preview.mp4", notice);
-      refreshQuota();
-    } catch {
-      setResultMessage("res-text-video", "Network error reaching the bot server.", "error");
-    } finally {
-      btn.disabled = false;
     }
-  });
 
-  // Image-to-Video
-  document.getElementById("form-image-video").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const btn = document.getElementById("btn-image-video");
-    const fileInput = document.getElementById("iv-file");
-    const file = fileInput.files && fileInput.files[0];
-    if (!file) {
-      setResultMessage("res-image-video", "Please select a photo first.", "error");
-      return;
-    }
-    const formData = new FormData();
-    formData.append("image", file);
-    formData.append("prompt", document.getElementById("iv-prompt").value.trim() || "Animated image preview");
-
-    btn.disabled = true;
-    setResultMessage("res-image-video", I18N[currentLang].working);
-    try {
-      const res = await fetch("/api/image-video", {
-        method: "POST",
-        headers: authHeaders(),
-        body: formData,
+    // Instant language preview when changing the Language dropdown
+    var setLangEl = document.getElementById("set-lang");
+    if (setLangEl) {
+      setLangEl.addEventListener("change", function () {
+        currentPrefs.language = setLangEl.value;
+        applyLanguage(setLangEl.value);
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setResultMessage("res-image-video", err.error || "Image preview failed.", "error");
-        return;
-      }
-      const notice = res.headers.get("X-Studio-Notice") || "";
-      const blob = await res.blob();
-      renderMediaResult("res-image-video", blob, "video/mp4", "global_ai_studio_image.mp4", notice);
-      refreshQuota();
-    } catch {
-      setResultMessage("res-image-video", "Network error uploading image.", "error");
-    } finally {
-      btn.disabled = false;
     }
-  });
 
-  // Script Writer
-  document.getElementById("form-script").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const btn = document.getElementById("btn-script");
-    const prompt = document.getElementById("sc-prompt").value.trim();
-    btn.disabled = true;
-    setResultMessage("res-script", I18N[currentLang].working);
-    try {
-      const res = await fetch("/api/script", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ prompt }),
+    // Save Settings
+    var formSettings = document.getElementById("form-settings");
+    if (formSettings) {
+      formSettings.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var btn = document.getElementById("btn-save-settings");
+        var payload = {
+          language: document.getElementById("set-lang").value,
+          preferred_format: document.getElementById("set-format").value,
+          preferred_quality: document.getElementById("set-quality").value,
+          preferred_voice: document.getElementById("set-voice").value,
+          preferred_genre: document.getElementById("set-genre").value,
+        };
+
+        currentPrefs = payload;
+        applyLanguage(payload.language);
+        document.getElementById("vo-gender").value = payload.preferred_voice;
+
+        if (!getInitData()) {
+          setResultMessage(
+            "res-settings",
+            "Language updated in preview. " + t("open_in_tg"),
+            ""
+          );
+          return;
+        }
+
+        btn.disabled = true;
+        fetch(apiUrl("api/settings"), {
+          method: "POST",
+          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
+          body: JSON.stringify(payload),
+        })
+          .then(function (res) {
+            if (!res.ok) {
+              return readApiError(res, "Could not save settings").then(function (msg) {
+                setResultMessage("res-settings", msg, "error");
+              });
+            }
+            setResultMessage("res-settings", t("saved_ok"), "ok");
+          })
+          .catch(function () {
+            setResultMessage("res-settings", "Network error while saving settings.", "error");
+          })
+          .finally(function () {
+            btn.disabled = false;
+          });
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setResultMessage("res-script", data.error || "Script generation failed.", "error");
-        return;
-      }
-      setResultMessage("res-script", data.script || "", "");
-      refreshQuota();
-    } catch {
-      setResultMessage("res-script", "Network error contacting script writer.", "error");
-    } finally {
-      btn.disabled = false;
     }
-  });
 
-  // Voice Generator
-  document.getElementById("form-voice").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const btn = document.getElementById("btn-voice");
-    const text = document.getElementById("vo-text").value.trim();
-    const gender = document.getElementById("vo-gender").value;
-    btn.disabled = true;
-    setResultMessage("res-voice", I18N[currentLang].working);
-    try {
-      const res = await fetch("/api/voice", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ text, gender }),
+    // Text-to-Video
+    var formTextVideo = document.getElementById("form-text-video");
+    if (formTextVideo) {
+      formTextVideo.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var promptEl = document.getElementById("tv-prompt");
+        var prompt = promptEl ? promptEl.value.trim() : "";
+        if (!prompt) {
+          setResultMessage("res-text-video", t("need_prompt"), "error");
+          if (promptEl) promptEl.focus();
+          return;
+        }
+        if (!getInitData()) {
+          setResultMessage("res-text-video", t("open_in_tg"), "error");
+          return;
+        }
+
+        var btn = document.getElementById("btn-text-video");
+        btn.disabled = true;
+        setResultMessage("res-text-video", t("working"));
+        fetch(apiUrl("api/video"), {
+          method: "POST",
+          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
+          body: JSON.stringify({ prompt: prompt }),
+        })
+          .then(function (res) {
+            if (!res.ok) {
+              return readApiError(res, "Video preview failed").then(function (msg) {
+                setResultMessage("res-text-video", msg, "error");
+              });
+            }
+            var notice = res.headers.get("X-Studio-Notice") || "";
+            return res.blob().then(function (blob) {
+              renderMediaResult(
+                "res-text-video",
+                blob,
+                "video/mp4",
+                "global_ai_studio_preview.mp4",
+                notice
+              );
+              refreshQuota();
+            });
+          })
+          .catch(function () {
+            setResultMessage(
+              "res-text-video",
+              "Network error reaching the Railway bot server. Please check your connection and retry.",
+              "error"
+            );
+          })
+          .finally(function () {
+            btn.disabled = false;
+          });
       });
-      if (!res.ok) {
-        const err = await res.json().catch(() => ({}));
-        setResultMessage("res-voice", err.error || "Voice generation failed.", "error");
-        return;
-      }
-      const voiceName = res.headers.get("X-Voice-Name") || "";
-      const disclosure = res.headers.get("X-Studio-Notice") || "";
-      const blob = await res.blob();
-      renderMediaResult(
-        "res-voice",
-        blob,
-        "audio/mpeg",
-        "global_ai_studio_voice.mp3",
-        `Voice: ${voiceName}${disclosure ? "\n" + disclosure : ""}`
-      );
-      refreshQuota();
-    } catch {
-      setResultMessage("res-voice", "Network error generating voice.", "error");
-    } finally {
-      btn.disabled = false;
     }
-  });
 
-  // AI Movie Maker
-  document.getElementById("form-movie").addEventListener("submit", async (ev) => {
-    ev.preventDefault();
-    const btn = document.getElementById("btn-movie");
-    const idea = document.getElementById("mv-idea").value.trim();
-    btn.disabled = true;
-    setResultMessage("res-movie", I18N[currentLang].working);
-    try {
-      const res = await fetch("/api/movie", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders() },
-        body: JSON.stringify({ idea }),
+    // Image-to-Video
+    var formImageVideo = document.getElementById("form-image-video");
+    if (formImageVideo) {
+      formImageVideo.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var file = ivFileInput && ivFileInput.files ? ivFileInput.files[0] : null;
+        if (!file) {
+          setResultMessage("res-image-video", t("need_image"), "error");
+          return;
+        }
+        if (file.size > MAX_IMAGE_BYTES) {
+          setResultMessage("res-image-video", t("image_too_big"), "error");
+          return;
+        }
+        if (!getInitData()) {
+          setResultMessage("res-image-video", t("open_in_tg"), "error");
+          return;
+        }
+
+        var prompt =
+          document.getElementById("iv-prompt").value.trim() || "Animated image preview";
+        var formData = new FormData();
+        formData.append("image", file);
+        formData.append("prompt", prompt);
+
+        var btn = document.getElementById("btn-image-video");
+        btn.disabled = true;
+        setResultMessage("res-image-video", t("working"));
+        fetch(apiUrl("api/image-video"), {
+          method: "POST",
+          headers: authHeaders(),
+          body: formData,
+        })
+          .then(function (res) {
+            if (!res.ok) {
+              return readApiError(res, "Image preview failed").then(function (msg) {
+                setResultMessage("res-image-video", msg, "error");
+              });
+            }
+            var notice = res.headers.get("X-Studio-Notice") || "";
+            return res.blob().then(function (blob) {
+              renderMediaResult(
+                "res-image-video",
+                blob,
+                "video/mp4",
+                "global_ai_studio_image.mp4",
+                notice
+              );
+              refreshQuota();
+            });
+          })
+          .catch(function () {
+            setResultMessage(
+              "res-image-video",
+              "Network error uploading image. Please check your connection and retry.",
+              "error"
+            );
+          })
+          .finally(function () {
+            btn.disabled = false;
+          });
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        setResultMessage("res-movie", data.error || "Mini movie preview failed.", "error");
-        return;
-      }
-
-      const binStr = atob(data.video_base64 || "");
-      const bytes = new Uint8Array(binStr.length);
-      for (let i = 0; i < binStr.length; i += 1) {
-        bytes[i] = binStr.charCodeAt(i);
-      }
-      const blob = new Blob([bytes], { type: "video/mp4" });
-      const notice = [data.notice, data.voice_disclosure, data.script].filter(Boolean).join("\n\n");
-      renderMediaResult("res-movie", blob, "video/mp4", "global_ai_studio_movie_preview.mp4", notice);
-      refreshQuota();
-    } catch {
-      setResultMessage("res-movie", "Network error creating movie preview.", "error");
-    } finally {
-      btn.disabled = false;
     }
-  });
 
-  window.addEventListener("beforeunload", () => {
-    activeBlobUrls.forEach((u) => URL.revokeObjectURL(u));
-  });
+    // Script Writer
+    var formScript = document.getElementById("form-script");
+    if (formScript) {
+      formScript.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var promptEl = document.getElementById("sc-prompt");
+        var prompt = promptEl ? promptEl.value.trim() : "";
+        if (!prompt) {
+          setResultMessage("res-script", t("need_prompt"), "error");
+          if (promptEl) promptEl.focus();
+          return;
+        }
+        if (!getInitData()) {
+          setResultMessage("res-script", t("open_in_tg"), "error");
+          return;
+        }
 
-  loadBackendStatus();
-  loadProfile();
+        var btn = document.getElementById("btn-script");
+        btn.disabled = true;
+        setResultMessage("res-script", t("working"));
+        fetch(apiUrl("api/script"), {
+          method: "POST",
+          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
+          body: JSON.stringify({ prompt: prompt }),
+        })
+          .then(function (res) {
+            if (!res.ok) {
+              return readApiError(res, "Script generation failed").then(function (msg) {
+                setResultMessage("res-script", msg, "error");
+              });
+            }
+            return res.json().then(function (data) {
+              setResultMessage("res-script", data.script || "", "");
+              refreshQuota();
+            });
+          })
+          .catch(function () {
+            setResultMessage("res-script", "Network error contacting script writer.", "error");
+          })
+          .finally(function () {
+            btn.disabled = false;
+          });
+      });
+    }
+
+    // Voice Generator
+    var formVoice = document.getElementById("form-voice");
+    if (formVoice) {
+      formVoice.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var textEl = document.getElementById("vo-text");
+        var text = textEl ? textEl.value.trim() : "";
+        if (!text) {
+          setResultMessage("res-voice", t("need_prompt"), "error");
+          if (textEl) textEl.focus();
+          return;
+        }
+        if (!getInitData()) {
+          setResultMessage("res-voice", t("open_in_tg"), "error");
+          return;
+        }
+
+        var gender = document.getElementById("vo-gender").value;
+        var btn = document.getElementById("btn-voice");
+        btn.disabled = true;
+        setResultMessage("res-voice", t("working"));
+        fetch(apiUrl("api/voice"), {
+          method: "POST",
+          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
+          body: JSON.stringify({ text: text, gender: gender }),
+        })
+          .then(function (res) {
+            if (!res.ok) {
+              return readApiError(res, "Voice generation failed").then(function (msg) {
+                setResultMessage("res-voice", msg, "error");
+              });
+            }
+            var voiceName = res.headers.get("X-Voice-Name") || "";
+            var disclosure = res.headers.get("X-Studio-Notice") || "";
+            return res.blob().then(function (blob) {
+              renderMediaResult(
+                "res-voice",
+                blob,
+                "audio/mpeg",
+                "global_ai_studio_voice.mp3",
+                "Voice: " + voiceName + (disclosure ? "\n" + disclosure : "")
+              );
+              refreshQuota();
+            });
+          })
+          .catch(function () {
+            setResultMessage("res-voice", "Network error generating voice.", "error");
+          })
+          .finally(function () {
+            btn.disabled = false;
+          });
+      });
+    }
+
+    // AI Movie Maker
+    var formMovie = document.getElementById("form-movie");
+    if (formMovie) {
+      formMovie.addEventListener("submit", function (ev) {
+        ev.preventDefault();
+        var ideaEl = document.getElementById("mv-idea");
+        var idea = ideaEl ? ideaEl.value.trim() : "";
+        if (!idea) {
+          setResultMessage("res-movie", t("need_prompt"), "error");
+          if (ideaEl) ideaEl.focus();
+          return;
+        }
+        if (!getInitData()) {
+          setResultMessage("res-movie", t("open_in_tg"), "error");
+          return;
+        }
+
+        var btn = document.getElementById("btn-movie");
+        btn.disabled = true;
+        setResultMessage("res-movie", t("working"));
+        fetch(apiUrl("api/movie"), {
+          method: "POST",
+          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
+          body: JSON.stringify({ idea: idea }),
+        })
+          .then(function (res) {
+            if (!res.ok) {
+              return readApiError(res, "Mini movie preview failed").then(function (msg) {
+                setResultMessage("res-movie", msg, "error");
+              });
+            }
+            return res.json().then(function (data) {
+              var binStr = atob(data.video_base64 || "");
+              var bytes = new Uint8Array(binStr.length);
+              for (var i = 0; i < binStr.length; i += 1) {
+                bytes[i] = binStr.charCodeAt(i);
+              }
+              var blob = new Blob([bytes], { type: "video/mp4" });
+              var notice = [data.notice, data.voice_disclosure, data.script]
+                .filter(Boolean)
+                .join("\n\n");
+              renderMediaResult(
+                "res-movie",
+                blob,
+                "video/mp4",
+                "global_ai_studio_movie_preview.mp4",
+                notice
+              );
+              refreshQuota();
+            });
+          })
+          .catch(function () {
+            setResultMessage("res-movie", "Network error creating movie preview.", "error");
+          })
+          .finally(function () {
+            btn.disabled = false;
+          });
+      });
+    }
+
+    window.addEventListener("beforeunload", function () {
+      activeBlobUrls.forEach(function (u) {
+        URL.revokeObjectURL(u);
+      });
+    });
+
+    // Honor initial hash if present (e.g. #image-video)
+    var initialTab = window.location.hash.replace(/^#/, "");
+    if (VALID_TABS.indexOf(initialTab) !== -1) {
+      showTab(initialTab, false);
+    }
+
+    loadBackendStatus();
+    loadProfile();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", init);
+  } else {
+    init();
+  }
 })();

@@ -1,0 +1,6 @@
+{
+  "name": "GLOBAL AI STUDIO",
+  "description": "Complete blueprint, interactive simulator, and downloadable working Python prototype for the GLOBAL AI STUDIO multilingual Telegram AI video bot.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

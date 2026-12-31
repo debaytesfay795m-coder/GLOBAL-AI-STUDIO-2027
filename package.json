@@ -1,37 +1,24 @@
 {
-  "name": "react-example",
+  "name": "global-ai-studio-bot",
+  "version": "1.0.0",
   "private": true,
-  "version": "0.0.0",
   "type": "module",
+  "description": "GLOBAL AI STUDIO Telegram Bot & Mini App (Node.js migration)",
+  "main": "bot.js",
+  "engines": {
+    "node": ">=22.5.0"
+  },
   "scripts": {
-    "dev": "tsx server.ts",
-    "build": "vite build",
-    "start": "node server.ts",
-    "preview": "vite preview",
-    "clean": "rm -rf dist server.js",
-    "lint": "tsc --noEmit"
+    "start": "node bot.js",
+    "dev": "node --watch bot.js",
+    "test": "node --test tests/core.test.js tests/miniapp.test.js",
+    "check": "node --check bot.js && node --check miniapp_server.js && node --check app/config.js && node --check app/database.js && node --check app/i18n.js && node --check app/keyboards.js && node --check app/handlers/core.js && node --check app/handlers/admin.js && node --check app/handlers/history.js && node --check app/handlers/studio.js && node --check app/services/language.js && node --check app/services/safety.js && node --check app/services/script_writer.js && node --check app/services/image_generator.js && node --check app/services/voice_service.js && node --check app/services/watermark.js && node --check app/services/video_provider.js && node --check app/services/movie_maker.js && node --check miniapp/app.js"
   },
   "dependencies": {
-    "@google/genai": "^2.4.0",
-    "@tailwindcss/vite": "^4.3.3",
-    "@vitejs/plugin-react": "^6.1.1",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
-    "jszip": "^3.10.2",
-    "lucide-react": "^0.546.0",
-    "react": "^19.0.1",
-    "react-dom": "^19.0.1",
-    "vite": "^8.3.0"
-  },
-  "devDependencies": {
-    "@types/node": "^22.14.0",
-    "@types/react": "^19.3.0",
-    "@types/react-dom": "^19.3.0",
-    "autoprefixer": "^10.4.21",
-    "esbuild": "^0.25.0",
-    "tailwindcss": "^4.3.3",
-    "tsx": "^4.21.0",
-    "typescript": "^7.0.2",
-    "@types/express": "^4.17.21"
+    "grammy": "^1.38.4",
+    "multer": "^2.0.2",
+    "node-edge-tts": "^1.2.9"
   }
 }

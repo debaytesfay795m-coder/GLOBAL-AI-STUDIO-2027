@@ -1,0 +1,19 @@
+services:
+  - type: worker
+    name: global-ai-studio-bot
+    env: docker
+    plan: starter
+    autoDeploy: true
+    envVars:
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false
+      - key: ADMIN_USER_IDS
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: VIDEO_PROVIDER
+        value: storyboard_demo
+      - key: BRAND_WATERMARK
+        value: GLOBAL AI STUDIO
+      - key: DEFAULT_DAILY_FREE_CREDITS
+        value: "3"

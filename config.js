@@ -1,4 +1,4 @@
-/** Central configuration, plan definitions, and real provider limits. */
+/** Central configuration, plan definitions, film genres, and real provider limits. */
 import dotenv from "dotenv";
 import fs from "node:fs";
 import path from "node:path";
@@ -119,9 +119,76 @@ export const SUPPORTED_FORMATS = Object.freeze({
   "1:1": Object.freeze([640, 640]),
 });
 
+export const FILM_GENRES = Object.freeze({
+  action: Object.freeze({
+    id: "action",
+    label: "Action",
+    lighting: "high-contrast dynamic rim lighting, atmospheric haze, teal and amber palette",
+    camera: "wide anamorphic tracking shot, crisp motion energy, dramatic depth of field",
+    safetyNote: "fictional, PG-13 heroic stunt action, strictly non-graphic",
+  }),
+  drama: Object.freeze({
+    id: "drama",
+    label: "Drama",
+    lighting: "naturalistic golden-hour window light, soft shadows, rich skin tones",
+    camera: "intimate medium close-up, shallow 50mm bokeh, expressive framing",
+    safetyNote: "emotionally authentic storytelling",
+  }),
+  adventure: Object.freeze({
+    id: "adventure",
+    label: "Adventure",
+    lighting: "sweeping sunlit vistas, volumetric clouds, vibrant natural earth tones",
+    camera: "epic aerial establishing shot, vast scale foreground-to-horizon composition",
+    safetyNote: "exciting exploration and discovery",
+  }),
+  scifi: Object.freeze({
+    id: "scifi",
+    label: "Science Fiction",
+    lighting: "futuristic blue and violet volumetric glow, sleek reflective architectural surfaces",
+    camera: "symmetrical wide-angle cinema frame, subtle anamorphic lens flare",
+    safetyNote: "imaginative futuristic worldbuilding",
+  }),
+  fantasy: Object.freeze({
+    id: "fantasy",
+    label: "Fantasy",
+    lighting: "ethereal moonlit mist, warm lantern highlights, magical floating embers",
+    camera: "painterly wide establishing frame, intricate layered medieval-mystic set design",
+    safetyNote: "mythic wonder and adventure",
+  }),
+  historical: Object.freeze({
+    id: "historical",
+    label: "Historical",
+    lighting: "warm torchlight and overcast daylight, authentic period textures and patina",
+    camera: "classic 35mm cinema framing, detailed heritage architecture and costumes",
+    safetyNote: "respectful, historically inspired atmosphere",
+  }),
+  mystery: Object.freeze({
+    id: "mystery",
+    label: "Mystery & Detective",
+    lighting: "neo-noir rain-slicked reflections, Venetian blind shadows, moody sodium streetlights",
+    camera: "angled Dutch-tilt or over-the-shoulder suspense framing, crisp focal point",
+    safetyNote: "clever suspenseful detective tone, non-graphic",
+  }),
+  documentary: Object.freeze({
+    id: "documentary",
+    label: "Nature & Documentary",
+    lighting: "authentic dawn and dusk natural lighting, rich ecological textures",
+    camera: "steady telephoto wildlife or cultural portrait framing, razor-sharp realism",
+    safetyNote: "educational, respectful real-world visual storytelling",
+  }),
+});
+
 export const SUPPORTED_GENRES = Object.freeze([
-  "cinematic",
+  "action",
+  "drama",
+  "adventure",
+  "scifi",
+  "fantasy",
+  "historical",
+  "mystery",
   "documentary",
+  // Legacy aliases kept for backwards compatibility with existing records
+  "cinematic",
   "education",
   "music",
   "news",
@@ -190,7 +257,7 @@ export class Settings {
     this.maxHistoryPerUser =
       overrides.maxHistoryPerUser ?? envInt("MAX_HISTORY_PER_USER", 20, 5, env);
     this.brandWatermark = String(
-      overrides.brandWatermark ?? (env.BRAND_WATERMARK || "GLOBAL AI STUDIO")
+      overrides.brandWatermark ?? (env.BRAND_WATERMARK || "GLOBAL AI STUDIO 2027")
     ).trim();
     this.defaultDailyFreeCredits =
       overrides.defaultDailyFreeCredits ?? envInt("DEFAULT_DAILY_FREE_CREDITS", 3, 1, env);

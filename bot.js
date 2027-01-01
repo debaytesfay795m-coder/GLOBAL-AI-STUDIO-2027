@@ -21,8 +21,11 @@ import {
   feedbackCommand,
   handleNavCallback,
   helpCommand,
+  loginCommand,
+  logoutCommand,
   plansCommand,
   profileCommand,
+  projectsCommand,
   settingsCommand,
   startCommand,
 } from "./app/handlers/core.js";
@@ -45,6 +48,9 @@ export function buildBot(settings, db, botState = { running: false, status: "bui
   // Stage 1 — Core commands
   bot.command("start", (ctx) => startCommand(ctx, deps));
   bot.command("create", (ctx) => startCommand(ctx, deps));
+  bot.command("login", (ctx) => loginCommand(ctx, deps));
+  bot.command("logout", (ctx) => logoutCommand(ctx, deps));
+  bot.command("projects", (ctx) => projectsCommand(ctx, deps));
   bot.command("help", (ctx) => helpCommand(ctx, deps));
   bot.command("settings", (ctx) => settingsCommand(ctx, deps));
   bot.command("profile", (ctx) => profileCommand(ctx, deps));
@@ -62,7 +68,7 @@ export function buildBot(settings, db, botState = { running: false, status: "bui
 
   // Inline callbacks (register hist:/nav:history before generic nav:)
   bot.callbackQuery(/^(hist:|nav:history$)/, (ctx) => handleHistoryCallback(ctx, deps));
-  bot.callbackQuery(/^(nav:|set_)/, (ctx) => handleNavCallback(ctx, deps));
+  bot.callbackQuery(/^(nav:|set_|auth:|proj:)/, (ctx) => handleNavCallback(ctx, deps));
   bot.callbackQuery(/^svc:/, (ctx) => handleServiceCallback(ctx, deps));
 
   // Stage 2 — Photos & text prompts

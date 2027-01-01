@@ -7,9 +7,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY . .
-
+COPY package*.json ./
 RUN npm install
+
+COPY app ./app
+COPY bot.js ./
+COPY miniapp_server.js ./
 
 RUN mkdir -p data tmp_media
 

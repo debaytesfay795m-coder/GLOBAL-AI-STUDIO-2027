@@ -60,7 +60,7 @@ export function AdminPreviewView() {
       </div>
 
       {/* Metrics row */}
-      <section className="grid grid-cols-2 lg:grid-cols-4 border-y border-slate-200 dark:border-[#1E2942] divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-[#1E2942]">
+      <section className="grid grid-cols-2 lg:grid-cols-4 border-y border-slate-200 dark:border-slate-800 divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800">
         <div className="py-5 px-4">
           <p className="text-xs text-slate-500 dark:text-slate-400">Registered Users</p>
           <p className="mt-1 text-2xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
@@ -89,7 +89,7 @@ export function AdminPreviewView() {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Usage by service */}
-        <section className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl p-6 space-y-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Usage by Service (Sample Data)
           </h2>
@@ -104,7 +104,7 @@ export function AdminPreviewView() {
                 </div>
                 <div className="h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
                   <div
-                    className="h-full bg-gradient-to-r from-blue-600 to-violet-500 rounded-full"
+                    className="h-full bg-sky-600 rounded-full"
                     style={{ width: `${row.pct}%` }}
                   />
                 </div>
@@ -114,7 +114,7 @@ export function AdminPreviewView() {
         </section>
 
         {/* Feedback inbox */}
-        <section className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl p-6 space-y-4">
+        <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Recent User Feedback (Sample Data)
           </h2>
@@ -132,15 +132,15 @@ export function AdminPreviewView() {
       </div>
 
       {/* Safety moderation queue */}
-      <section className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl overflow-x-auto">
-        <div className="px-6 py-4 border-b border-slate-200 dark:border-[#1E2942]">
+      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+        <div className="px-6 py-4 border-b border-slate-200 dark:border-slate-800">
           <h2 className="text-base font-semibold text-slate-900 dark:text-white">
             Content Safety Moderation Queue (Preview)
           </h2>
         </div>
         <table className="w-full text-left text-sm min-w-[600px]">
           <thead>
-            <tr className="border-b border-slate-200 dark:border-[#1E2942] bg-slate-50 dark:bg-[#0D1220]/60 text-xs text-slate-500 dark:text-slate-400">
+            <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400">
               <th className="py-3 px-6 font-medium">Telegram ID</th>
               <th className="py-3 px-6 font-medium">Prompt Preview</th>
               <th className="py-3 px-6 font-medium">Rule Triggered</th>

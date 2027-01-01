@@ -1,20 +1,18 @@
 {
   "name": "global-ai-studio-bot",
   "version": "1.0.0",
-  "private": true,
+  "description": "GLOBAL AI STUDIO 2027 — Premium Telegram AI Bot (Tigrinya/Amharic/English)",
   "type": "module",
-  "description": "GLOBAL AI STUDIO Telegram Bot & Mini App (Node.js migration)",
-  "main": "bot.js",
-  "engines": {
-    "node": ">=22.5.0"
-  },
+  "main": "app/index.js",
   "scripts": {
-    "start": "node bot.js",
-    "dev": "node --watch bot.js",
-    "test": "node --test tests/core.test.js tests/miniapp.test.js",
-    "check": "node --check bot.js && node --check miniapp_server.js && node --check app/config.js && node --check app/database.js && node --check app/i18n.js && node --check app/keyboards.js && node --check app/handlers/core.js && node --check app/handlers/admin.js && node --check app/handlers/history.js && node --check app/handlers/studio.js && node --check app/services/language.js && node --check app/services/safety.js && node --check app/services/script_writer.js && node --check app/services/film_prompts.js && node --check app/services/image_generator.js && node --check app/services/voice_service.js && node --check app/services/watermark.js && node --check app/services/video_provider.js && node --check app/services/movie_maker.js && node --check miniapp/app.js"
+    "start": "node app/index.js",
+    "dev": "node --watch app/index.js"
+  },
+  "engines": {
+    "node": ">=18"
   },
   "dependencies": {
+    "better-sqlite3": "^11.10.0",
     "dotenv": "^17.2.3",
     "express": "^4.21.2",
     "grammy": "^1.38.4",

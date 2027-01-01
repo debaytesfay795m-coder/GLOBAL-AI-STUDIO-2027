@@ -1,0 +1,16 @@
+.env
+.env.*
+!.env.example
+.git
+.venv
+venv
+__pycache__
+*.py[cod]
+*.db
+*.db-journal
+data
+tmp_media
+node_modules
+dist
+.playwright-cli
+.aistudio

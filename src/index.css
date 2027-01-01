@@ -22,7 +22,26 @@
 
   /* Subtle dark-mode optical compensation for readability */
   .dark body {
-    letter-spacing: 0.006em;
+    letter-spacing: 0.008em;
+    color-scheme: dark;
+  }
+
+  .dark ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+
+  .dark ::-webkit-scrollbar-track {
+    background: #070a12;
+  }
+
+  .dark ::-webkit-scrollbar-thumb {
+    background: #232f4b;
+    border-radius: 9999px;
+  }
+
+  .dark ::-webkit-scrollbar-thumb:hover {
+    background: #33436a;
   }
 }
 

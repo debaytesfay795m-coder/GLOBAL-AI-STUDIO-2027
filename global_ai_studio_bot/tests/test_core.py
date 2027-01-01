@@ -45,6 +45,10 @@ class TestGlobalAIStudioCore(unittest.TestCase):
             self.assertEqual((allowed2, used2), (True, 2))
             self.assertEqual((allowed3, used3), (False, 2))
 
+            db.refund_daily_credit(1001)
+            user_after_refund = db.ensure_user(1001, "Abel")
+            self.assertEqual(user_after_refund["daily_used"], 1)
+
             cid = db.add_creation(1001, "text_to_video", "Ocean sunset", "en", "9:16", "480p", "cinematic")
             self.assertEqual(len(db.get_history(1001)), 1)
             self.assertTrue(db.delete_creation(1001, cid))
@@ -53,6 +57,57 @@ class TestGlobalAIStudioCore(unittest.TestCase):
             stats = db.get_admin_stats()
             self.assertEqual(stats["total_users"], 1)
             self.assertEqual(stats["active_today"], 1)
+
+    def test_settings_provider_defaults(self) -> None:
+        from app.config import Settings
+
+        s = Settings(
+            telegram_bot_token="test",
+            gemini_api_key="",
+            image_provider="gemini",
+            video_provider="storyboard_demo",
+            video_api_key="",
+            hf_api_token="",
+        )
+        self.assertEqual(s.gemini_model, "gemini-helium")
+        self.assertFalse(s.is_image_configured())
+        self.assertTrue(s.is_video_demo())
+
+        s2 = Settings(
+            telegram_bot_token="test",
+            gemini_api_key="dummy-key",
+            image_provider="gemini",
+            video_provider="gemini_omni",
+            video_api_key="",
+        )
+        self.assertTrue(s2.is_image_configured())
+        self.assertTrue(s2.is_video_api_configured())
+        self.assertFalse(s2.is_video_demo())
+
+    def test_railway_env_edge_cases(self) -> None:
+        import os
+        from unittest.mock import patch
+        from app.config import Settings
+
+        with patch.dict(
+            os.environ,
+            {
+                "PORT": "",
+                "DEFAULT_DAILY_FREE_CREDITS": "",
+                "MAX_HISTORY_PER_USER": "not-a-number",
+                "MINIAPP_URL": "",
+                "RAILWAY_PUBLIC_DOMAIN": "https://global-ai-studio-2027-production-ff6fdd65.up.railway.app/",
+            },
+            clear=False,
+        ):
+            s = Settings()
+            self.assertEqual(s.port, 8080)
+            self.assertEqual(s.default_daily_free_credits, 3)
+            self.assertEqual(s.max_history_per_user, 20)
+            self.assertEqual(
+                s.miniapp_url,
+                "https://global-ai-studio-2027-production-ff6fdd65.up.railway.app",
+            )
 
 
 if __name__ == "__main__":

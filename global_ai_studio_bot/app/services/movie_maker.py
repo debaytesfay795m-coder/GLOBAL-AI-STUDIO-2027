@@ -1,4 +1,4 @@
-"""AI Movie Maker pipeline combining Script Writer + Voice Generator + Watermarked Video."""
+"""AI Movie Maker pipeline combining Script Writer + Voice Generator + Video Provider."""
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,6 +13,8 @@ from app.services.voice_service import synthesize_voice
 @dataclass(frozen=True)
 class MovieResult:
     script: str
+    script_is_fallback: bool
+    script_notice: str
     video: VideoJobResult
     voice_disclosure: str
     audio_path: Path | None
@@ -29,7 +31,9 @@ async def create_mini_movie(
     settings: Settings,
     include_watermark: bool = True,
 ) -> MovieResult:
-    """Orchestrate a compact 3-scene mini movie preview end-to-end."""
+    """Orchestrate a compact 3-scene mini movie end-to-end with honest disclosures."""
+    script_is_fallback = False
+    script_notice = ""
     try:
         script = await generate_script(
             topic=idea,
@@ -40,8 +44,11 @@ async def create_mini_movie(
             model=settings.gemini_model,
         )
         narration_text = script[:280]
-    except ScriptServiceError:
+    except ScriptServiceError as exc:
+        script_is_fallback = True
+        script_notice = f"Script fallback outline used (Gemini unavailable: {exc})"
         script = (
+            f"[OUTLINE FALLBACK — NOT AI-GENERATED]\n"
             f"Scene 1 — Opening ({genre})\n"
             f"Visual: Wide establishing shot inspired by '{idea[:90]}'.\n"
             f"Narration: {idea[:120]}\n\n"
@@ -72,6 +79,8 @@ async def create_mini_movie(
 
     return MovieResult(
         script=script,
+        script_is_fallback=script_is_fallback,
+        script_notice=script_notice,
         video=video_res,
         voice_disclosure=voice_res.disclosure,
         audio_path=voice_res.audio_path,

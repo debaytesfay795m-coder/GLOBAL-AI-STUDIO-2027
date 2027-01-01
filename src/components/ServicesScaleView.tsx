@@ -97,10 +97,10 @@ export function ServicesScaleView() {
         <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
           Accounts & API Keys Needed
         </h2>
-        <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto">
+        <div className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl overflow-x-auto">
           <table className="w-full text-left text-sm min-w-[640px]">
             <thead>
-              <tr className="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-xs text-slate-500 dark:text-slate-400">
+              <tr className="border-b border-slate-200 dark:border-[#1E2942] bg-slate-50 dark:bg-[#0D1220]/60 text-xs text-slate-500 dark:text-slate-400">
                 <th className="py-3 px-4 font-medium">Service</th>
                 <th className="py-3 px-4 font-medium">Free Tier Reality</th>
                 <th className="py-3 px-4 font-medium">Where It Is Used</th>
@@ -113,7 +113,7 @@ export function ServicesScaleView() {
                   <td className="py-3 px-4 font-medium text-slate-900 dark:text-white">{row.service}</td>
                   <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{row.freeTier}</td>
                   <td className="py-3 px-4 text-slate-600 dark:text-slate-300">{row.purpose}</td>
-                  <td className="py-3 px-4 font-mono text-xs text-sky-700 dark:text-sky-400 whitespace-nowrap">
+                  <td className="py-3 px-4 font-mono text-xs text-blue-700 dark:text-blue-400 whitespace-nowrap">
                     {row.keyName}
                   </td>
                 </tr>
@@ -137,7 +137,7 @@ export function ServicesScaleView() {
           {PLANS.map((plan) => (
             <div
               key={plan.name}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4"
+              className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl p-6 space-y-4"
             >
               <div>
                 <p className="text-xs text-slate-500 dark:text-slate-400">{plan.audience}</p>
@@ -148,7 +148,7 @@ export function ServicesScaleView() {
                   {plan.price}
                 </p>
               </div>
-              <dl className="space-y-2 text-xs border-t border-slate-100 dark:border-slate-800 pt-4">
+              <dl className="space-y-2 text-xs border-t border-slate-100 dark:border-[#1E2942] pt-4">
                 <div className="flex justify-between gap-2">
                   <dt className="text-slate-500 dark:text-slate-400">Daily Allowance</dt>
                   <dd className="font-mono font-medium text-slate-900 dark:text-white tabular-nums">{plan.dailyCredits}</dd>
@@ -172,7 +172,7 @@ export function ServicesScaleView() {
       </section>
 
       {/* Honest Scaling Cost Calculator */}
-      <section className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-6">
+      <section className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl p-6 space-y-6">
         <div>
           <h2 className="text-lg font-semibold text-slate-900 dark:text-white">
             Honest Scaling Cost Estimator
@@ -188,7 +188,7 @@ export function ServicesScaleView() {
               <label htmlFor="scale-users" className="font-medium text-slate-700 dark:text-slate-300">
                 Monthly Active Users
               </label>
-              <span className="font-mono font-semibold text-sky-700 dark:text-sky-400 tabular-nums">
+              <span className="font-mono font-semibold text-blue-700 dark:text-blue-400 tabular-nums">
                 {users.toLocaleString()} users
               </span>
             </div>
@@ -200,7 +200,7 @@ export function ServicesScaleView() {
               step={50}
               value={users}
               onChange={(e) => setUsers(Number(e.target.value))}
-              className="w-full accent-sky-600"
+              className="w-full accent-blue-500"
             />
           </div>
 
@@ -209,7 +209,7 @@ export function ServicesScaleView() {
               <label htmlFor="scale-vids" className="font-medium text-slate-700 dark:text-slate-300">
                 Avg. Videos per User / Month
               </label>
-              <span className="font-mono font-semibold text-sky-700 dark:text-sky-400 tabular-nums">
+              <span className="font-mono font-semibold text-blue-700 dark:text-blue-400 tabular-nums">
                 {videosPerUser} clips
               </span>
             </div>
@@ -221,12 +221,12 @@ export function ServicesScaleView() {
               step={1}
               value={videosPerUser}
               onChange={(e) => setVideosPerUser(Number(e.target.value))}
-              className="w-full accent-sky-600"
+              className="w-full accent-blue-500"
             />
           </div>
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-slate-200 dark:border-slate-800">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-4 pt-4 border-t border-slate-200 dark:border-[#1E2942]">
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">Bot Workers</p>
             <p className="text-xl font-semibold text-slate-900 dark:text-white font-mono tabular-nums">
@@ -253,7 +253,7 @@ export function ServicesScaleView() {
           </div>
           <div>
             <p className="text-xs text-slate-500 dark:text-slate-400">Est. Monthly Total</p>
-            <p className="text-xl font-bold text-sky-700 dark:text-sky-400 font-mono tabular-nums">
+            <p className="text-xl font-bold text-blue-700 dark:text-blue-400 font-mono tabular-nums">
               ${estimate.totalUsd.toLocaleString()}
             </p>
           </div>

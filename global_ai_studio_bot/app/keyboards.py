@@ -29,6 +29,7 @@ def main_menu_keyboard(lang: str, miniapp_url: str = "") -> InlineKeyboardMarkup
                 InlineKeyboardButton(tr(lang, "menu_voice"), callback_data="svc:voice_gen"),
             ],
             [
+                InlineKeyboardButton(tr(lang, "menu_image_gen"), callback_data="svc:image_gen"),
                 InlineKeyboardButton(tr(lang, "menu_movie"), callback_data="svc:movie_maker"),
             ],
             [

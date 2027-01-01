@@ -21,11 +21,12 @@ from aiohttp import web
 from app.config import PLANS, SUPPORTED_FORMATS, SUPPORTED_GENRES, Settings
 from app.database import Database
 from app.i18n import SUPPORTED_LANGUAGES
+from app.services.image_generator import ALLOWED_ASPECT_RATIOS, ImageServiceError, generate_image
 from app.services.language import detect_language
 from app.services.movie_maker import create_mini_movie
 from app.services.safety import check_prompt_safety
 from app.services.script_writer import ScriptServiceError, generate_script
-from app.services.video_provider import generate_video
+from app.services.video_provider import VideoServiceError, generate_video
 from app.services.voice_service import synthesize_voice
 from app.services.watermark import MediaError, ffmpeg_available
 
@@ -34,6 +35,16 @@ logger = logging.getLogger(__name__)
 MINIAPP_DIR = Path(__file__).resolve().parent / "miniapp"
 MAX_IMAGE_UPLOAD_BYTES = 5 * 1024 * 1024  # 5 MB
 INIT_DATA_MAX_AGE_SEC = 24 * 3600
+
+
+def _sniff_image_ext(raw: bytes) -> Optional[str]:
+    if raw.startswith(b"\xff\xd8\xff"):
+        return ".jpg"
+    if raw.startswith(b"\x89PNG\r\n\x1a\n"):
+        return ".png"
+    if len(raw) >= 12 and raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+        return ".webp"
+    return None
 
 
 def verify_telegram_init_data(
@@ -115,18 +126,39 @@ def _safe_header(text: str) -> str:
     return (text or "").replace("\r", " ").replace("\n", " ")[:400]
 
 
-async def handle_health(_request: web.Request) -> web.Response:
-    return web.json_response({"ok": True, "service": "global-ai-studio-miniapp"})
+async def handle_health(request: web.Request) -> web.Response:
+    settings: Settings = request.app["settings"]
+    bot_state: dict[str, Any] = request.app.get("bot_state") or {}
+    return web.json_response(
+        {
+            "ok": True,
+            "service": "global-ai-studio-miniapp",
+            "port": settings.port,
+            "bot_running": bool(bot_state.get("running", False)),
+            "bot_status": str(bot_state.get("status", "unknown")),
+        }
+    )
 
 
 async def handle_status(request: web.Request) -> web.Response:
     settings: Settings = request.app["settings"]
+    bot_state: dict[str, Any] = request.app.get("bot_state") or {}
     return web.json_response(
         {
             "bot_username": "GlobalAIStudio2027Bot",
+            "bot_running": bool(bot_state.get("running", False)),
+            "bot_status": str(bot_state.get("status", "unknown")),
+            "miniapp_url_configured": bool(settings.miniapp_url),
             "video_mode": settings.video_provider,
-            "video_is_demo": settings.video_provider == "storyboard_demo" or not settings.video_api_key,
+            "video_model": settings.video_model,
+            "video_is_demo": settings.is_video_demo(),
             "gemini_configured": bool(settings.gemini_api_key),
+            "gemini_model": settings.gemini_model,
+            "image_provider": settings.image_provider,
+            "image_model": (
+                settings.hf_image_model if settings.image_provider == "huggingface" else settings.image_model
+            ),
+            "image_configured": settings.is_image_configured(),
             "ffmpeg_available": ffmpeg_available(),
             "voice_available": True,
             "voice_note": "English & Amharic neural voices via edge-tts; Tigrinya falls back to Amharic voice.",
@@ -185,6 +217,75 @@ async def handle_settings(request: web.Request) -> web.Response:
     return web.json_response({"ok": True, "language": updated["language"]})
 
 
+async def handle_image(request: web.Request) -> web.Response:
+    user, err = _authenticate(request)
+    if err is not None or user is None:
+        return err  # type: ignore[return-value]
+    settings: Settings = request.app["settings"]
+    db: Database = request.app["db"]
+
+    try:
+        body = await request.json()
+    except json.JSONDecodeError:
+        return web.json_response({"error": "Invalid JSON body."}, status=400)
+
+    prompt = str(body.get("prompt", "")).strip()
+    ratio = str(body.get("aspect_ratio") or user["preferred_format"] or "1:1").strip()
+    if ratio not in ALLOWED_ASPECT_RATIOS:
+        ratio = "1:1"
+
+    mod = check_prompt_safety(prompt, max_length=settings.max_prompt_length)
+    if not mod.allowed:
+        db.log_moderation(user["telegram_id"], prompt, mod.reason)
+        return web.json_response({"error": mod.reason}, status=400)
+
+    if not settings.is_image_configured():
+        return web.json_response(
+            {
+                "error": (
+                    "Image Generator is not configured yet. On Railway, set a billing-enabled "
+                    "GEMINI_API_KEY (IMAGE_PROVIDER=gemini) or set IMAGE_PROVIDER=huggingface with HF_API_TOKEN."
+                )
+            },
+            status=503,
+        )
+
+    quota_err = _consume_credit_or_error(db, user)
+    if quota_err is not None:
+        return quota_err
+
+    img_path: Optional[Path] = None
+    try:
+        res = await generate_image(prompt=prompt, aspect_ratio=ratio, settings=settings)
+        img_path = res.image_path
+        data = img_path.read_bytes()
+        db.add_creation(
+            user["telegram_id"],
+            "image_gen",
+            prompt,
+            user["language"],
+            ratio,
+            "1K",
+            user["preferred_genre"],
+            max_per_user=settings.max_history_per_user,
+        )
+        return web.Response(
+            body=data,
+            content_type=res.mime_type,
+            headers={
+                "X-Image-Provider": _safe_header(res.provider_used),
+                "X-Image-Model": _safe_header(res.model_used),
+                "X-Studio-Notice": _safe_header(res.notice),
+            },
+        )
+    except ImageServiceError as exc:
+        db.refund_daily_credit(user["telegram_id"])
+        return web.json_response({"error": str(exc)}, status=502)
+    finally:
+        if img_path is not None:
+            img_path.unlink(missing_ok=True)
+
+
 async def handle_script(request: web.Request) -> web.Response:
     user, err = _authenticate(request)
     if err is not None or user is None:
@@ -224,6 +325,7 @@ async def handle_script(request: web.Request) -> web.Response:
             model=settings.gemini_model,
         )
     except ScriptServiceError as exc:
+        db.refund_daily_credit(user["telegram_id"])
         return web.json_response({"error": str(exc)}, status=502)
 
     db.add_creation(
@@ -237,7 +339,9 @@ async def handle_script(request: web.Request) -> web.Response:
         result_summary=script,
         max_per_user=settings.max_history_per_user,
     )
-    return web.json_response({"script": script, "language": lang})
+    return web.json_response(
+        {"script": script, "language": lang, "model": settings.gemini_model, "source": "gemini"}
+    )
 
 
 async def handle_voice(request: web.Request) -> web.Response:
@@ -288,6 +392,7 @@ async def handle_voice(request: web.Request) -> web.Response:
             },
         )
     except Exception as exc:
+        db.refund_daily_credit(user["telegram_id"])
         logger.exception("Voice Mini App error: %s", exc)
         return web.json_response({"error": "Voice generation failed. Please try again."}, status=502)
     finally:
@@ -344,9 +449,14 @@ async def handle_video(request: web.Request) -> web.Response:
         return web.Response(
             body=data,
             content_type="video/mp4",
-            headers={"X-Studio-Notice": _safe_header(res.notice)},
+            headers={
+                "X-Video-Provider": _safe_header(res.provider_used),
+                "X-Video-Is-Demo": "true" if res.is_demo else "false",
+                "X-Studio-Notice": _safe_header(res.notice),
+            },
         )
-    except (MediaError, RuntimeError) as exc:
+    except (VideoServiceError, MediaError, RuntimeError) as exc:
+        db.refund_daily_credit(user["telegram_id"])
         return web.json_response({"error": str(exc)}, status=503)
     finally:
         if video_path is not None:
@@ -381,6 +491,10 @@ async def handle_image_video(request: web.Request) -> web.Response:
     if not image_bytes:
         return web.json_response({"error": "Please upload an image file."}, status=400)
 
+    ext = _sniff_image_ext(bytes(image_bytes[:16]))
+    if ext is None:
+        return web.json_response({"error": "Only valid JPG, PNG, or WebP images are accepted."}, status=400)
+
     mod = check_prompt_safety(prompt, max_length=settings.max_prompt_length)
     if not mod.allowed:
         db.log_moderation(user["telegram_id"], prompt, mod.reason)
@@ -391,7 +505,7 @@ async def handle_image_video(request: web.Request) -> web.Response:
         return quota_err
 
     settings.ensure_dirs()
-    img_path = settings.temp_media_dir / f"up_{uuid.uuid4().hex[:10]}.jpg"
+    img_path = settings.temp_media_dir / f"up_{uuid.uuid4().hex[:10]}{ext}"
     video_path: Optional[Path] = None
     plan = PLANS.get(user["plan"], PLANS["free"])
     try:
@@ -421,10 +535,15 @@ async def handle_image_video(request: web.Request) -> web.Response:
         return web.Response(
             body=data,
             content_type="video/mp4",
-            headers={"X-Studio-Notice": _safe_header(res.notice)},
+            headers={
+                "X-Video-Provider": _safe_header(res.provider_used),
+                "X-Video-Is-Demo": "true" if res.is_demo else "false",
+                "X-Studio-Notice": _safe_header(res.notice),
+            },
         )
-    except (MediaError, RuntimeError, OSError) as exc:
-        return web.json_response({"error": str(exc)}, status=400)
+    except (VideoServiceError, MediaError, RuntimeError, OSError) as exc:
+        db.refund_daily_credit(user["telegram_id"])
+        return web.json_response({"error": str(exc)}, status=503)
     finally:
         img_path.unlink(missing_ok=True)
         if video_path is not None:
@@ -486,12 +605,17 @@ async def handle_movie(request: web.Request) -> web.Response:
         return web.json_response(
             {
                 "video_base64": encoded,
+                "video_is_demo": movie.video.is_demo,
+                "video_provider": movie.video.provider_used,
                 "script": movie.script,
+                "script_is_fallback": movie.script_is_fallback,
+                "script_notice": movie.script_notice,
                 "notice": movie.video.notice,
                 "voice_disclosure": movie.voice_disclosure,
             }
         )
-    except (MediaError, RuntimeError) as exc:
+    except (VideoServiceError, MediaError, RuntimeError) as exc:
+        db.refund_daily_credit(user["telegram_id"])
         return web.json_response({"error": str(exc)}, status=503)
     finally:
         if video_path is not None:
@@ -502,18 +626,24 @@ async def handle_movie(request: web.Request) -> web.Response:
 
 def _serve_static(filename: str, content_type: str):
     async def handler(_request: web.Request) -> web.Response:
-        target = (MINIAPP_DIR / filename).resolve()
-        if not target.is_file() or not str(target).startswith(str(MINIAPP_DIR.resolve())):
+        root = MINIAPP_DIR.resolve()
+        target = (root / filename).resolve()
+        if not target.is_file() or not target.is_relative_to(root):
             raise web.HTTPNotFound()
         return web.Response(body=target.read_bytes(), content_type=content_type)
 
     return handler
 
 
-def create_miniapp_web_app(settings: Settings, db: Database) -> web.Application:
+def create_miniapp_web_app(
+    settings: Settings,
+    db: Database,
+    bot_state: Optional[dict[str, Any]] = None,
+) -> web.Application:
     app = web.Application(client_max_size=MAX_IMAGE_UPLOAD_BYTES + 1024 * 1024)
     app["settings"] = settings
     app["db"] = db
+    app["bot_state"] = bot_state if bot_state is not None else {"running": False, "status": "standalone"}
 
     app.router.add_get("/", _serve_static("index.html", "text/html"))
     app.router.add_get("/index.html", _serve_static("index.html", "text/html"))
@@ -524,6 +654,7 @@ def create_miniapp_web_app(settings: Settings, db: Database) -> web.Application:
     app.router.add_get("/api/status", handle_status)
     app.router.add_get("/api/me", handle_me)
     app.router.add_post("/api/settings", handle_settings)
+    app.router.add_post("/api/image", handle_image)
     app.router.add_post("/api/script", handle_script)
     app.router.add_post("/api/voice", handle_voice)
     app.router.add_post("/api/video", handle_video)
@@ -532,9 +663,13 @@ def create_miniapp_web_app(settings: Settings, db: Database) -> web.Application:
     return app
 
 
-async def start_miniapp_server(settings: Settings, db: Database) -> web.AppRunner:
+async def start_miniapp_server(
+    settings: Settings,
+    db: Database,
+    bot_state: Optional[dict[str, Any]] = None,
+) -> web.AppRunner:
     """Start the Mini App web server on Railway's $PORT without blocking the bot."""
-    web_app = create_miniapp_web_app(settings, db)
+    web_app = create_miniapp_web_app(settings, db, bot_state=bot_state)
     runner = web.AppRunner(web_app)
     await runner.setup()
     site = web.TCPSite(runner, host="0.0.0.0", port=settings.port)

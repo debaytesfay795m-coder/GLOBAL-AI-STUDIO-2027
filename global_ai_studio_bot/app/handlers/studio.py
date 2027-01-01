@@ -1,4 +1,4 @@
-"""Stage 2 handlers: Text-to-Video, Image-to-Video, Script Writer, Voice, Movie Maker."""
+"""Stage 2 handlers: Text-to-Video, Image-to-Video, AI Image, Script Writer, Voice, Movie Maker."""
 from __future__ import annotations
 
 import uuid
@@ -11,11 +11,12 @@ from app.config import PLANS, Settings
 from app.database import Database
 from app.i18n import tr
 from app.keyboards import back_keyboard, main_menu_keyboard
+from app.services.image_generator import ImageServiceError, generate_image
 from app.services.language import detect_language
 from app.services.movie_maker import create_mini_movie
 from app.services.safety import check_prompt_safety
 from app.services.script_writer import ScriptServiceError, generate_script
-from app.services.video_provider import generate_video
+from app.services.video_provider import VideoServiceError, generate_video
 from app.services.voice_service import synthesize_voice
 
 
@@ -41,6 +42,7 @@ async def handle_service_callback(update: Update, context: ContextTypes.DEFAULT_
     prompt_key_map = {
         "text_to_video": "prompt_text_video",
         "image_to_video": "prompt_image_video",
+        "image_gen": "prompt_image_gen",
         "script_writer": "prompt_script",
         "voice_gen": "prompt_voice",
         "movie_maker": "prompt_movie",
@@ -75,11 +77,17 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
     if action == "feedback":
         db.add_feedback(update.effective_user.id, text)
         context.user_data.pop("pending_action", None)
-        await update.message.reply_text(tr(lang, "feedback_saved"), reply_markup=main_menu_keyboard(lang))
+        await update.message.reply_text(
+            tr(lang, "feedback_saved"),
+            reply_markup=main_menu_keyboard(lang, settings.miniapp_url),
+        )
         return
 
     if not action:
-        await update.message.reply_text(tr(lang, "welcome"), reply_markup=main_menu_keyboard(lang))
+        await update.message.reply_text(
+            tr(lang, "welcome"),
+            reply_markup=main_menu_keyboard(lang, settings.miniapp_url),
+        )
         return
 
     # 1. Safety moderation before consuming any credit
@@ -101,8 +109,47 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
     status_msg = await update.message.reply_text(tr(lang, "progress_safety"))
     temp_files: list[Path] = []
+    credit_refunded = False
+
+    def _refund_once() -> None:
+        nonlocal credit_refunded
+        if not credit_refunded:
+            db.refund_daily_credit(update.effective_user.id)
+            credit_refunded = True
+
     try:
-        if action == "script_writer":
+        if action == "image_gen":
+            await status_msg.edit_text(tr(lang, "progress_render"))
+            try:
+                img_res = await generate_image(
+                    prompt=text,
+                    aspect_ratio=user["preferred_format"],
+                    settings=settings,
+                )
+            except ImageServiceError as exc:
+                _refund_once()
+                await status_msg.edit_text(str(exc), reply_markup=back_keyboard(lang))
+                return
+            temp_files.append(img_res.image_path)
+            await status_msg.edit_text(tr(lang, "progress_upload"))
+            caption = f"{settings.brand_watermark} | {img_res.notice}"
+            with img_res.image_path.open("rb") as fh:
+                sent = await update.message.reply_photo(photo=fh, caption=caption[:1024])
+            file_id = sent.photo[-1].file_id if sent.photo else ""
+            db.add_creation(
+                update.effective_user.id,
+                "image_gen",
+                text,
+                lang,
+                user["preferred_format"],
+                "1K",
+                user["preferred_genre"],
+                telegram_file_id=file_id,
+                max_per_user=settings.max_history_per_user,
+            )
+            await status_msg.delete()
+
+        elif action == "script_writer":
             await status_msg.edit_text(tr(lang, "progress_script"))
             try:
                 script = await generate_script(
@@ -114,6 +161,7 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                     model=settings.gemini_model,
                 )
             except ScriptServiceError as exc:
+                _refund_once()
                 await status_msg.edit_text(str(exc), reply_markup=back_keyboard(lang))
                 return
             db.add_creation(
@@ -127,16 +175,26 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 result_summary=script,
                 max_per_user=settings.max_history_per_user,
             )
-            await status_msg.edit_text(script, reply_markup=main_menu_keyboard(lang))
+            await status_msg.edit_text(
+                script[:3900],
+                reply_markup=main_menu_keyboard(lang, settings.miniapp_url),
+            )
 
         elif action == "voice_gen":
             await status_msg.edit_text(tr(lang, "progress_render"))
-            voice_res = await synthesize_voice(
-                text=text,
-                language=lang,
-                gender=user["preferred_voice"],
-                output_dir=settings.temp_media_dir,
-            )
+            try:
+                voice_res = await synthesize_voice(
+                    text=text,
+                    language=lang,
+                    gender=user["preferred_voice"],
+                    output_dir=settings.temp_media_dir,
+                )
+            except Exception as exc:
+                _refund_once()
+                await status_msg.edit_text(
+                    f"Voice generation failed: {exc}", reply_markup=back_keyboard(lang)
+                )
+                return
             temp_files.append(voice_res.audio_path)
             await status_msg.edit_text(tr(lang, "progress_upload"))
             caption = f"{settings.brand_watermark} | Voice: {voice_res.voice_name}"
@@ -160,17 +218,22 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
 
         elif action == "movie_maker":
             await status_msg.edit_text(tr(lang, "progress_script"))
-            movie = await create_mini_movie(
-                idea=text,
-                language=lang,
-                genre=user["preferred_genre"],
-                video_format=user["preferred_format"],
-                quality=user["preferred_quality"],
-                voice_gender=user["preferred_voice"],
-                plan_key=user["plan"],
-                settings=settings,
-                include_watermark=plan.watermark_required,
-            )
+            try:
+                movie = await create_mini_movie(
+                    idea=text,
+                    language=lang,
+                    genre=user["preferred_genre"],
+                    video_format=user["preferred_format"],
+                    quality=user["preferred_quality"],
+                    voice_gender=user["preferred_voice"],
+                    plan_key=user["plan"],
+                    settings=settings,
+                    include_watermark=plan.watermark_required,
+                )
+            except (VideoServiceError, RuntimeError) as exc:
+                _refund_once()
+                await status_msg.edit_text(str(exc), reply_markup=back_keyboard(lang))
+                return
             temp_files.append(movie.video.video_path)
             if movie.audio_path:
                 temp_files.append(movie.audio_path)
@@ -193,19 +256,30 @@ async def handle_text_message(update: Update, context: ContextTypes.DEFAULT_TYPE
                 result_summary=movie.script,
                 max_per_user=settings.max_history_per_user,
             )
-            await status_msg.edit_text(movie.script[:3500], reply_markup=main_menu_keyboard(lang))
+            script_out = movie.script
+            if movie.script_notice:
+                script_out = f"⚠️ {movie.script_notice}\n\n{script_out}"
+            await status_msg.edit_text(
+                script_out[:3900],
+                reply_markup=main_menu_keyboard(lang, settings.miniapp_url),
+            )
 
         else:  # text_to_video default
             await status_msg.edit_text(tr(lang, "progress_render"))
-            res = await generate_video(
-                prompt=text,
-                video_format=user["preferred_format"],
-                requested_quality=user["preferred_quality"],
-                genre=user["preferred_genre"],
-                plan_key=user["plan"],
-                settings=settings,
-                include_watermark=plan.watermark_required,
-            )
+            try:
+                res = await generate_video(
+                    prompt=text,
+                    video_format=user["preferred_format"],
+                    requested_quality=user["preferred_quality"],
+                    genre=user["preferred_genre"],
+                    plan_key=user["plan"],
+                    settings=settings,
+                    include_watermark=plan.watermark_required,
+                )
+            except (VideoServiceError, RuntimeError) as exc:
+                _refund_once()
+                await status_msg.edit_text(str(exc), reply_markup=back_keyboard(lang))
+                return
             temp_files.append(res.video_path)
             await status_msg.edit_text(tr(lang, "progress_upload"))
             caption = f"{settings.brand_watermark} | {user['preferred_format']} | {res.actual_quality}"
@@ -262,16 +336,21 @@ async def handle_photo_message(update: Update, context: ContextTypes.DEFAULT_TYP
     try:
         tg_file = await update.message.photo[-1].get_file()
         await tg_file.download_to_drive(str(photo_path))
-        res = await generate_video(
-            prompt=caption,
-            video_format=user["preferred_format"],
-            requested_quality=user["preferred_quality"],
-            genre=user["preferred_genre"],
-            plan_key=user["plan"],
-            settings=settings,
-            source_image=photo_path,
-            include_watermark=plan.watermark_required,
-        )
+        try:
+            res = await generate_video(
+                prompt=caption,
+                video_format=user["preferred_format"],
+                requested_quality=user["preferred_quality"],
+                genre=user["preferred_genre"],
+                plan_key=user["plan"],
+                settings=settings,
+                source_image=photo_path,
+                include_watermark=plan.watermark_required,
+            )
+        except (VideoServiceError, RuntimeError) as exc:
+            db.refund_daily_credit(update.effective_user.id)
+            await status_msg.edit_text(str(exc), reply_markup=back_keyboard(lang))
+            return
         video_path = res.video_path
         await status_msg.edit_text(tr(lang, "progress_upload"))
         reply_caption = f"{settings.brand_watermark} | Image-to-Video ({user['preferred_format']}, {res.actual_quality})"

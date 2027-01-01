@@ -1,862 +1,1180 @@
-/* GLOBAL AI STUDIO — Telegram Mini App Client (Android-first) */
-(function () {
+/** GLOBAL AI STUDIO 2027 — Telegram Mini App Film Studio Client.
+ *
+ * Security notes:
+ * - Authenticates via Telegram WebApp initData -> POST /api/auth/login
+ * - Revocable SHA-256-hashed Bearer sessionToken is held strictly in JS memory
+ *   (NEVER stored in localStorage or sessionStorage).
+ * - All user/server strings are rendered via safe textContent DOM nodes (no innerHTML XSS).
+ */
+(() => {
   "use strict";
 
-  var MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-  var ALLOWED_IMAGE_TYPES = ["image/jpeg", "image/png", "image/webp"];
-  var VALID_TABS = ["text-video", "image-video", "script", "voice", "movie", "settings"];
+  const tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
+  if (tg) {
+    tg.ready();
+    tg.expand();
+  }
 
-  var I18N = {
+  const initData = (tg && tg.initData) || "";
+
+  // Strictly in-memory session state
+  let sessionToken = "";
+  let currentUser = null;
+  let currentLang = "en";
+  let serverStatus = null;
+  let filmGenres = [
+    { id: "action", label: "Action", lighting: "high-contrast dynamic rim lighting", safetyNote: "fictional, PG-13 heroic stunt action, strictly non-graphic" },
+    { id: "drama", label: "Drama", lighting: "naturalistic golden-hour window light", safetyNote: "emotionally authentic storytelling" },
+    { id: "adventure", label: "Adventure", lighting: "sweeping sunlit vistas", safetyNote: "exciting exploration and discovery" },
+    { id: "scifi", label: "Science Fiction", lighting: "futuristic blue and violet volumetric glow", safetyNote: "imaginative futuristic worldbuilding" },
+    { id: "fantasy", label: "Fantasy", lighting: "ethereal moonlit mist", safetyNote: "mythic wonder and adventure" },
+    { id: "historical", label: "Historical", lighting: "warm torchlight and overcast daylight", safetyNote: "respectful, historically inspired atmosphere" },
+    { id: "mystery", label: "Mystery & Detective", lighting: "neo-noir rain-slicked reflections", safetyNote: "clever suspenseful detective tone, non-graphic" },
+    { id: "documentary", label: "Nature & Documentary", lighting: "authentic dawn and dusk natural lighting", safetyNote: "educational, respectful real-world visual storytelling" },
+  ];
+
+  let activeProject = createBlankProject();
+  let savedProjects = [];
+
+  const I18N = {
     en: {
-      tv_title: "Text-to-Video",
-      iv_title: "Image-to-Video",
-      sc_title: "AI Script Writer",
-      vo_title: "AI Voice Generator",
-      vo_desc:
-        "Real MP3 speech via edge-tts for English & Amharic (Male/Female). Tigrinya currently falls back to Amharic voice with a notice.",
-      mv_title: "AI Movie Maker",
-      mv_desc:
-        "Combines a 3-scene script, voice narration, and watermarked storyboard MP4 preview in one run.",
-      st_title: "Language Settings",
-      st_desc: "Your choices sync directly with @GlobalAIStudio2027Bot on Railway.",
-      prompt_label: "Scene Description",
-      photo_label: "Choose Photo (max 5 MB)",
-      caption_label: "Motion / Scene Note",
-      topic_label: "Video Topic or Idea",
-      voice_text_label: "Text to Speak (max 600 chars)",
-      voice_gender_label: "Voice Gender",
-      story_label: "Story Idea",
-      lang_label: "Language",
-      format_label: "Format",
-      quality_label: "Quality",
-      genre_label: "Genre",
-      tv_cta: "Generate Preview Video",
-      iv_cta: "Animate Preview Video",
-      sc_cta: "Write Script",
-      vo_cta: "Generate Voice MP3",
-      mv_cta: "Create Mini Movie Preview",
-      save_cta: "Save Settings",
-      payments_note:
-        "Payments (Telebirr, Bank of Abyssinia, CBE) are not enabled yet during this prototype stage.",
-      nav_tv: "Video",
-      nav_iv: "Image",
-      nav_sc: "Script",
-      nav_vo: "Voice",
-      nav_mv: "Movie",
-      nav_st: "Lang",
-      saved_ok: "Settings saved to your Telegram profile.",
-      working: "Working... please wait",
-      need_prompt: "Please enter a prompt or description first.",
-      need_image: "Please choose a JPG, PNG, or WebP photo first.",
-      image_too_big: "Image is larger than 5 MB. Please choose a smaller photo.",
-      image_bad_type: "Unsupported image format. Please choose JPG, PNG, or WebP.",
-      open_in_tg:
-        "This action requires Telegram authentication. Open @GlobalAIStudio2027Bot in Telegram and tap Open Studio Mini App.",
+      nav_home: "Dashboard", nav_film: "Film Studio", nav_image: "Image Studio",
+      nav_script: "Script Writer", nav_video: "Text-to-Video", nav_imgvideo: "Img-to-Video",
+      nav_voice: "Voice Studio", nav_projects: "Projects", nav_settings: "Settings",
+      title_home: "Production Dashboard", title_film: "Film Studio & Scene Editor",
+      title_image: "AI Image Studio (8 Genres)", title_script: "AI Script Writer",
+      title_video: "Text-to-Video", title_imgvideo: "Image-to-Video",
+      title_voice: "AI Voice Studio", title_projects: "Saved Film Projects",
+      title_settings: "Settings & Telegram Account",
+      daily_credits: "Daily Credits", hero_heading: "Produce Complete Cinematic Films from Telegram",
+      hero_sub: "Develop structured screenplays, edit scenes with character consistency across 8 film genres, add neural voice narration and SRT subtitles, and export watermarked MP4 reels.",
+      cta_start_film: "Open Film Studio", cta_projects: "Saved Projects",
+      stat_genres: "Film Genres", stat_projects: "Saved Projects", stat_creations: "Total Creations",
+      sec_tools: "Production Tools", sec_genres: "8 Cinematic Film Genres", sec_engines: "Connected Engine Status",
+      sec_account: "Telegram Account & Security",
+      genres_hint: "Tap any style to set it in Film & Image Studio",
+      desc_film: "Story to screenplay, scene editor, subtitles & MP4 export.",
+      desc_image: "Cinematic stills across 8 film styles with character consistency.",
+      desc_script: "Tigrinya, Amharic & English scripts with camera direction.",
+      desc_video: "Create videos via configured API or watermarked storyboard.",
+      desc_imgvideo: "Animate uploaded JPG, PNG, or WebP frames with motion.",
+      desc_voice: "Male & female neural narration (English & Amharic native).",
+      film_setup: "Film Production Setup", btn_new: "+ New", btn_save: "Save Project",
+      btn_develop: "Develop Screenplay (AI)", btn_assemble: "Assemble & Preview MP4",
+      btn_gen_image: "Generate Film Image", btn_gen_script: "Write Script",
+      btn_send_film: "Open in Film Studio", btn_gen_video: "Generate Video",
+      btn_animate: "Animate Image", btn_gen_voice: "Generate Voice MP3",
+      btn_save_settings: "Save Preferences",
+      lbl_title: "Project Title", lbl_story_idea: "Story Idea / Premise",
+      lbl_genre: "Film Genre", lbl_format: "Aspect Ratio", lbl_voice: "Voice",
+      lbl_quality: "Video Quality", lbl_language: "Language",
+      lbl_characters: "Character & Visual Continuity Sheet",
+      lbl_subtitles: "Include Subtitles (SRT)", lbl_bg_audio: "Ambient Background Audio",
+      lbl_prompt: "Scene Description", lbl_topic: "Topic or Story Idea",
+      lbl_scene_desc: "Scene Description", lbl_upload_img: "Reference Image",
+      lbl_motion: "Motion Prompt", lbl_narration: "Narration Text",
+      lbl_result: "Output Preview",
+      preview_placeholder: "Assemble your scenes to preview the watermarked MP4 here.",
+      image_placeholder: "Generated cinema stills will appear here.",
+      exp_mp4: "Download MP4", exp_srt: "Export .SRT",
+      exp_txt: "Screenplay .TXT", exp_json: "Project .JSON",
+      scene_editor: "Scene Editor", btn_add_scene: "+ Add Scene",
+      preview_export: "Video Preview & Export",
     },
     ti: {
-      tv_title: "ካብ ጽሑፍ ቪድዮ",
-      iv_title: "ካብ ስእሊ ቪድዮ",
-      sc_title: "AI ጸሓፊ ስክሪፕት",
-      vo_title: "AI ድምጺ",
-      vo_desc:
-        "ብ edge-tts ናይ እንግሊዝኛን ኣማርኛን ድምጺ MP3 ይፈጥር (ኣንስተይቲ/ተባዕታይ)። ንትግርኛ ግን ክሳብ ሕጂ ብኣማርኛ fallback እዩ።",
-      mv_title: "AI ፊልም",
-      mv_desc: "ስክሪፕት፣ ድምጽን ምስ GLOBAL AI STUDIO ማርክ ዝተሰርሐ storyboard MP4 ቅድመ-ዕይታን የዋህድ።",
-      st_title: "ቋንቋን ቅንብራትን",
-      st_desc: "ቅንብራትኩም ምስ @GlobalAIStudio2027Bot ኣብ Railway ብቐጥታ ይዛመድ።",
-      prompt_label: "መግለጺ ትርኢት",
-      photo_label: "ስእሊ ምረጹ (ክሳብ 5 MB)",
-      caption_label: "መግለጺ ምንቅስቓስ",
-      topic_label: "ኣርእስቲ ወይ ሓሳብ",
-      voice_text_label: "ናብ ድምጺ ዝቕየር ጽሑፍ (ክሳብ 600 ፊደላት)",
-      voice_gender_label: "ዓይነት ድምጺ",
-      story_label: "ናይ ዛንታ ሓሳብ",
-      lang_label: "ቋንቋ",
-      format_label: "ቅርጺ",
-      quality_label: "ጽሬት",
-      genre_label: "ዓይነት",
-      tv_cta: "ቅድመ-ዕይታ ቪድዮ ፍጠር",
-      iv_cta: "ካብ ስእሊ ቅድመ-ዕይታ ፍጠር",
-      sc_cta: "ስክሪፕት ጽሓፍ",
-      vo_cta: "ድምጺ MP3 ፍጠር",
-      mv_cta: "ሓጺር ፊልም ቅድመ-ዕይታ ፍጠር",
-      save_cta: "ቅንብራት ዓቅብ",
-      payments_note: "ክፍሊታት (Telebirr፣ ባንክ ኣቢሲንያ፣ CBE) ኣብዚ ፈተነ መድረኽ ኣይተኸፍቱን።",
-      nav_tv: "ቪድዮ",
-      nav_iv: "ስእሊ",
-      nav_sc: "ስክሪፕት",
-      nav_vo: "ድምጺ",
-      nav_mv: "ፊልም",
-      nav_st: "ቋንቋ",
-      saved_ok: "ቅንብራትኩም ኣብ Telegram ፕሮፋይልኩም ተዓቂቡ ኣሎ።",
-      working: "ይስራሕ ኣሎ... በጃኹም ተጸበዩ",
-      need_prompt: "በጃኹም መጀመርታ ጽሑፍ ወይ መግለጺ ኣእትዉ።",
-      need_image: "በጃኹም መጀመርታ JPG/PNG/WebP ስእሊ ምረጹ።",
-      image_too_big: "እቲ ስእሊ ካብ 5 MB ዝዓቢ እዩ። ንእሽቶ ስእሊ ምረጹ።",
-      image_bad_type: "ዘይድገፍ ዓይነት ስእሊ እዩ። JPG፣ PNG ወይ WebP ምረጹ።",
-      open_in_tg:
-        "እዚ ስራሕ ናይ Telegram ምርግጋጽ የድልዮ። ኣብ Telegram ናብ @GlobalAIStudio2027Bot ኣቲኹም Open Studio Mini App ጠውቑ።",
+      nav_home: "መእተዊ", nav_film: "ፊልም ስቱድዮ", nav_image: "AI ስእሊ",
+      nav_script: "ስክሪፕት", nav_video: "ጽሑፍ ቪድዮ", nav_imgvideo: "ስእሊ ቪድዮ",
+      nav_voice: "ድምጺ", nav_projects: "ፕሮጀክት", nav_settings: "ቅንብራት",
+      title_home: "ዳሽቦርድ ምህርቲ", title_film: "ፊልም ስቱድዮን ኤዲተርን",
+      title_image: "AI ሲኒማዊ ስእሊ", title_script: "AI ጸሓፊ ስክሪፕት",
+      title_video: "ካብ ጽሑፍ ቪድዮ", title_imgvideo: "ካብ ስእሊ ቪድዮ",
+      title_voice: "AI ድምጺ", title_projects: "ዝተዓቀቡ ፕሮጀክት",
+      title_settings: "ቅንብራትን Telegram ኣካውንትን",
+      daily_credits: "ናይ ሎሚ ክሬዲት", hero_heading: "ምሉእ ሲኒማዊ ፊልም ካብ Telegram ፍጠሩ",
+      hero_sub: "ስክሪፕት፣ 8 ዓይነት ፊልም፣ ትርኢታት፣ ድምጺ፣ ሳብታይትልን MP4 ኤክስፖርትን።",
+      cta_start_film: "ፊልም ስቱድዮ ክፈት", cta_projects: "ዝተዓቀቡ ፕሮጀክት",
+      stat_genres: "ዓይነት ፊልም", stat_projects: "ዝተዓቀቡ ፕሮጀክት", stat_creations: "ጠቕላላ ስራሓት",
+      sec_tools: "መሳርሒታት", sec_genres: "8 ዓይነታት ሲኒማዊ ፊልም", sec_engines: "ኩነታት ሞተራት",
+      sec_account: "Telegram ኣካውንትን ድሕንነትን",
+      genres_hint: "ቅርጺ ንምምራጽ ጠውቑ",
+      desc_film: "ካብ ሓሳብ ናብ ስክሪፕት፣ ትርኢት ኤዲተር፣ ሳብታይትልን MP4።",
+      desc_image: "8 ዓይነት ሲኒማዊ ስእሊ።",
+      desc_script: "ብትግርኛ፣ ኣማርኛን እንግሊዘኛን ስክሪፕት።",
+      desc_video: "ቪድዮ ብAPI ወይ ብstoryboard ፈተነ።",
+      desc_imgvideo: "ዝሰቐልኩሞ ስእሊ ናብ ቪድዮ ቀይሩ።",
+      desc_voice: "ናይ ወዲ/ጓል AI ድምጺ።",
+      film_setup: "ቅንብር ፊልም", btn_new: "+ ሓድሽ", btn_save: "ዕቀብ",
+      btn_develop: "ስክሪፕት ፍጠር (AI)", btn_assemble: "MP4 ኣዳሉ",
+      btn_gen_image: "ስእሊ ፍጠር", btn_gen_script: "ስክሪፕት ጽሓፍ",
+      btn_send_film: "ናብ ፊልም ስቱድዮ", btn_gen_video: "ቪድዮ ፍጠር",
+      btn_animate: "ስእሊ ኣንቀሳቕስ", btn_gen_voice: "ድምጺ MP3 ፍጠር",
+      btn_save_settings: "ቅንብራት ዕቀብ",
+      lbl_title: "ኣርእስቲ ፕሮጀክት", lbl_story_idea: "ሓሳብ ዛንታ",
+      lbl_genre: "ዓይነት ፊልም", lbl_format: "ቅርጺ", lbl_voice: "ድምጺ",
+      lbl_quality: "ጽሬት", lbl_language: "ቋንቋ",
+      lbl_characters: "መግለጺ ገጸ-ባህሪያት",
+      lbl_subtitles: "ሳብታይትል (SRT)", lbl_bg_audio: "ድሕሪ ድምጺ",
+      lbl_prompt: "መግለጺ ትርኢት", lbl_topic: "ኣርእስቲ",
+      lbl_scene_desc: "መግለጺ ትርኢት", lbl_upload_img: "ስእሊ ምረጽ",
+      lbl_motion: "መግለጺ ምንቅስቓስ", lbl_narration: "ጽሑፍ ድምጺ",
+      lbl_result: "ውጽኢት",
+      preview_placeholder: "MP4 ንምርኣይ ትርኢታትኩም ኣዳልዉ።",
+      image_placeholder: "ዝተፈጥረ ስእሊ ኣብዚ ክረአ እዩ።",
+      exp_mp4: "MP4 ኣውርድ", exp_srt: ".SRT ኣውርድ",
+      exp_txt: "ስክሪፕት .TXT", exp_json: "ፕሮጀክት .JSON",
+      scene_editor: "ኤዲተር ትርኢት", btn_add_scene: "+ ትርኢት ወስኽ",
+      preview_export: "ምርኣይን ኤክስፖርትን",
     },
     am: {
-      tv_title: "ከጽሑፍ ቪዲዮ",
-      iv_title: "ከምስል ቪዲዮ",
-      sc_title: "AI ስክሪፕት",
-      vo_title: "AI ድምፅ",
-      vo_desc:
-        "በ edge-tts ለእንግሊዝኛ እና ለአማርኛ ትክክለኛ MP3 ድምፅ ይሰራል (ሴት/ወንድ)። ትግርኛ ለጊዜው የአማርኛ ድምፅን እንደ fallback ይጠቀማል።",
-      mv_title: "AI ፊልም",
-      mv_desc: "ስክሪፕት፣ ድምፅ እና GLOBAL AI STUDIO ምልክት ያለው storyboard MP4 ቅድመ-ዕይታ ያዘጋጃል።",
-      st_title: "ቋንቋ እና ቅንብሮች",
-      st_desc: "ምርጫዎችዎ በRailway ላይ ከ@GlobalAIStudio2027Bot ጋር በቀጥታ ይመሳሰላሉ።",
-      prompt_label: "የትዕይንት መግለጫ",
-      photo_label: "ፎቶ ይምረጡ (እስከ 5 MB)",
-      caption_label: "የእንቅስቃሴ መግለጫ",
-      topic_label: "ርዕስ ወይም ሀሳብ",
-      voice_text_label: "ወደ ድምፅ የሚቀየር ጽሑፍ (እስከ 600 ፊደላት)",
-      voice_gender_label: "የድምፅ ምርጫ",
-      story_label: "የታሪክ ሀሳብ",
-      lang_label: "ቋንቋ",
-      format_label: "መጠን",
-      quality_label: "ጥራት",
-      genre_label: "ዘውግ",
-      tv_cta: "ቅድመ-ዕይታ ቪዲዮ ፍጠር",
-      iv_cta: "ከፎቶ ቅድመ-ዕይታ ፍጠር",
-      sc_cta: "ስክሪፕት ጻፍ",
-      vo_cta: "ድምፅ MP3 ፍጠር",
-      mv_cta: "አጭር ፊልም ቅድመ-ዕይታ ፍጠር",
-      save_cta: "ቅንብሮችን አስቀምጥ",
-      payments_note: "ክፍያዎች (Telebirr፣ አቢሲንያ ባንክ፣ CBE) በዚህ የሙከራ ደረጃ ገና አልተከፈቱም።",
-      nav_tv: "ቪዲዮ",
-      nav_iv: "ምስል",
-      nav_sc: "ስክሪፕት",
-      nav_vo: "ድምፅ",
-      nav_mv: "ፊልም",
-      nav_st: "ቋንቋ",
-      saved_ok: "ቅንብሮችዎ በTelegram መገለጫዎ ተቀምጠዋል።",
-      working: "እየተሰራ ነው... እባክዎ ይጠብቁ",
-      need_prompt: "እባክዎ መጀመሪያ ጽሑፍ ወይም መግለጫ ያስገቡ።",
-      need_image: "እባክዎ መጀመሪያ JPG/PNG/WebP ፎቶ ይምረጡ።",
-      image_too_big: "ፎቶው ከ5 MB በላይ ነው። እባክዎ ትንሽ ፎቶ ይምረጡ።",
-      image_bad_type: "ያልተደገፈ የፎቶ አይነት ነው። JPG፣ PNG ወይም WebP ይምረጡ።",
-      open_in_tg:
-        "ይህ ተግባር የTelegram ማረጋገጫ ያስፈልገዋል። በTelegram ወደ @GlobalAIStudio2027Bot ገብተው Open Studio Mini App ይጫኑ።",
+      nav_home: "ዳሽቦርድ", nav_film: "ፊልም ስቱዲዮ", nav_image: "AI ምስል",
+      nav_script: "ስክሪፕት", nav_video: "ጽሑፍ ቪዲዮ", nav_imgvideo: "ምስል ቪዲዮ",
+      nav_voice: "ድምፅ", nav_projects: "ፕሮጀክቶች", nav_settings: "ቅንብሮች",
+      title_home: "የምርት ዳሽቦርድ", title_film: "ፊልም ስቱዲዮ እና ኤዲተር",
+      title_image: "AI ሲኒማዊ ምስል", title_script: "AI ስክሪፕት ጸሐፊ",
+      title_video: "ከጽሑፍ ቪዲዮ", title_imgvideo: "ከምስል ቪዲዮ",
+      title_voice: "AI ድምፅ", title_projects: "የተቀመጡ ፕሮጀክቶች",
+      title_settings: "ቅንብሮች እና የTelegram መለያ",
+      daily_credits: "የዛሬ ክሬዲት", hero_heading: "ሙሉ ሲኒማዊ ፊልሞችን በTelegram ይፍጠሩ",
+      hero_sub: "ስክሪፕት፣ 8 የፊልም ዘውጎች፣ ትዕይንት ኤዲተር፣ ድምፅ፣ ንዑስ-ጽሑፍ እና MP4 ኤክስፖርት።",
+      cta_start_film: "ፊልም ስቱዲዮ ክፈት", cta_projects: "የተቀመጡ ፕሮጀክቶች",
+      stat_genres: "የፊልም ዘውጎች", stat_projects: "የተቀመጡ ፕሮጀክቶች", stat_creations: "ጠቅላላ ስራዎች",
+      sec_tools: "መሳሪያዎች", sec_genres: "8 ሲኒማዊ የፊልም ዘውጎች", sec_engines: "የሞተር ሁኔታ",
+      sec_account: "የTelegram መለያ እና ደህንነት",
+      genres_hint: "ዘውግ ለመምረጥ ይጫኑ",
+      desc_film: "ከታሪክ ወደ ስክሪፕት፣ ትዕይንት ኤዲተር፣ ንዑስ-ጽሑፍ እና MP4።",
+      desc_image: "በ8 የፊልም ዘውጎች ሲኒማዊ ምስሎች።",
+      desc_script: "በትግርኛ፣ አማርኛ እና እንግሊዝኛ ስክሪፕቶች።",
+      desc_video: "በAPI ወይም በstoryboard ቅድመ-ዕይታ ቪዲዮ።",
+      desc_imgvideo: "ምስሎችን ወደ እንቅስቃሴ ቪዲዮ ይቀይሩ።",
+      desc_voice: "የወንድ እና ሴት AI ድምፅ።",
+      film_setup: "የፊልም ቅንብር", btn_new: "+ አዲስ", btn_save: "አስቀምጥ",
+      btn_develop: "ስክሪፕት ፍጠር (AI)", btn_assemble: "MP4 አዘጋጅ",
+      btn_gen_image: "ምስል ፍጠር", btn_gen_script: "ስክሪፕት ጻፍ",
+      btn_send_film: "ወደ ፊልም ስቱዲዮ", btn_gen_video: "ቪዲዮ ፍጠር",
+      btn_animate: "ምስል አንቀሳቅስ", btn_gen_voice: "ድምፅ MP3 ፍጠር",
+      btn_save_settings: "ቅንብሮችን አስቀምጥ",
+      lbl_title: "የፕሮጀክት ርዕስ", lbl_story_idea: "የታሪክ ሀሳብ",
+      lbl_genre: "የፊልም ዘውግ", lbl_format: "መጠን", lbl_voice: "ድምፅ",
+      lbl_quality: "ጥራት", lbl_language: "ቋንቋ",
+      lbl_characters: "የገጸ-ባህሪያት መግለጫ",
+      lbl_subtitles: "ንዑስ-ጽሑፍ (SRT)", lbl_bg_audio: "ዳራ ድምፅ",
+      lbl_prompt: "የትዕይንት መግለጫ", lbl_topic: "ርዕስ",
+      lbl_scene_desc: "የትዕይንት መግለጫ", lbl_upload_img: "ምስል ይምረጡ",
+      lbl_motion: "የእንቅስቃሴ መግለጫ", lbl_narration: "የድምፅ ጽሑፍ",
+      lbl_result: "ውጤት",
+      preview_placeholder: "MP4 ለማየት ትዕይንቶችዎን ያዘጋጁ።",
+      image_placeholder: "የተፈጠረ ምስል እዚህ ይታያል።",
+      exp_mp4: "MP4 አውርድ", exp_srt: ".SRT አውርድ",
+      exp_txt: "ስክሪፕት .TXT", exp_json: "ፕሮጀክት .JSON",
+      scene_editor: "የትዕይንት ኤዲተር", btn_add_scene: "+ ትዕይንት ጨምር",
+      preview_export: "ቅድመ-ዕይታ እና ኤክስፖርት",
     },
   };
 
-  function init() {
-    var tg = null;
-    try {
-      tg = window.Telegram && window.Telegram.WebApp ? window.Telegram.WebApp : null;
-      if (tg) {
-        if (typeof tg.ready === "function") tg.ready();
-        if (typeof tg.expand === "function") tg.expand();
-        if (tg.colorScheme === "light") {
-          document.body.classList.add("light-theme");
-        }
-        if (typeof tg.onEvent === "function") {
-          tg.onEvent("themeChanged", function () {
-            document.body.classList.toggle("light-theme", tg.colorScheme === "light");
-          });
-        }
-      }
-    } catch (err) {
-      // Never block UI listeners if Telegram SDK throws on an older Android WebView
-      console.warn("Telegram WebApp init warning:", err);
-    }
+  function $(id) { return document.getElementById(id); }
 
-    var currentLang = "en";
-    var currentPrefs = {
-      language: "en",
-      preferred_format: "9:16",
-      preferred_quality: "480p",
-      preferred_voice: "female",
-      preferred_genre: "cinematic",
+  function createBlankProject() {
+    return {
+      id: null,
+      title: "",
+      story_idea: "",
+      genre: "drama",
+      video_format: "16:9",
+      quality: "480p",
+      voice_gender: "female",
+      language: currentLang,
+      subtitles_enabled: true,
+      bg_audio_enabled: false,
+      character_sheet: "",
+      screenplay: "",
+      scenes: [
+        {
+          number: 1,
+          heading: "Opening Establishing Shot",
+          durationSec: 5,
+          narration: "",
+          visualPrompt: "",
+          cameraDirection: "Wide anamorphic establishing shot",
+        },
+      ],
+      status: "draft",
     };
-    var activeBlobUrls = [];
+  }
 
-    function t(key) {
-      var bucket = I18N[currentLang] || I18N.en;
-      return bucket[key] || I18N.en[key] || key;
+  function t(key) {
+    return (I18N[currentLang] && I18N[currentLang][key]) || I18N.en[key] || null;
+  }
+
+  function applyTranslations() {
+    document.querySelectorAll("[data-i18n]").forEach((el) => {
+      const k = el.getAttribute("data-i18n");
+      const val = k ? t(k) : null;
+      if (val) el.textContent = val;
+    });
+    const activeBtn = document.querySelector(".nav-item.active");
+    if (activeBtn) {
+      const titleVal = t(`title_${activeBtn.dataset.tab}`);
+      if (titleVal) $("pageTitle").textContent = titleVal;
     }
+    $("quickLangSelect").value = currentLang;
+    $("setLang").value = currentLang;
+  }
 
-    function getInitData() {
-      return tg && typeof tg.initData === "string" ? tg.initData : "";
+  function showNotice(id, msg, kind = "info") {
+    const el = $(id);
+    if (!el) return;
+    el.textContent = msg;
+    el.className = `notice${kind === "error" ? " error" : kind === "ok" ? " ok" : ""}`;
+    el.classList.remove("hidden");
+  }
+
+  function hideNotice(id) {
+    const el = $(id);
+    if (el) el.classList.add("hidden");
+  }
+
+  function setBanner(msg) {
+    const b = $("globalBanner");
+    if (!msg) {
+      b.classList.add("hidden");
+      return;
     }
+    b.textContent = msg;
+    b.classList.remove("hidden");
+  }
 
-    function authHeaders() {
-      var headers = {};
-      var initData = getInitData();
-      if (initData) headers["X-Telegram-Init-Data"] = initData;
-      return headers;
-    }
+  function authHeaders(extra = {}) {
+    const h = { ...extra };
+    if (sessionToken) h.Authorization = `Bearer ${sessionToken}`;
+    else if (initData) h["X-Telegram-Init-Data"] = initData;
+    return h;
+  }
 
-    function apiUrl(path) {
-      return "./" + path.replace(/^\/+/, "");
-    }
+  function apiBase() {
+    // When previewed under /miniapp inside companion host, still resolve relative API cleanly
+    return window.location.pathname.startsWith("/miniapp") ? "/miniapp" : "";
+  }
 
-    function haptic() {
-      try {
-        if (
-          tg &&
-          tg.HapticFeedback &&
-          typeof tg.HapticFeedback.selectionChanged === "function" &&
-          typeof tg.isVersionAtLeast === "function" &&
-          tg.isVersionAtLeast("6.1")
-        ) {
-          tg.HapticFeedback.selectionChanged();
-        }
-      } catch (err) {
-        // Ignore outside Telegram
-      }
-    }
+  async function apiFetch(url, options = {}) {
+    const fullUrl = `${apiBase()}${url}`;
+    const opts = {
+      ...options,
+      headers: authHeaders(options.headers || {}),
+    };
+    return fetch(fullUrl, opts);
+  }
 
-    function safeScrollTop() {
-      try {
-        window.scrollTo({ top: 0, behavior: "smooth" });
-      } catch (err) {
-        window.scrollTo(0, 0);
-      }
-    }
+  function switchTab(tab) {
+    document.querySelectorAll(".nav-item").forEach((b) => {
+      b.classList.toggle("active", b.dataset.tab === tab);
+    });
+    document.querySelectorAll(".panel").forEach((p) => {
+      p.classList.toggle("active", p.id === `panel-${tab}`);
+    });
+    $("pageTitle").textContent = t(`title_${tab}`);
+    if (tab === "projects") loadProjects();
+    if (tab === "settings" && currentUser) renderProfile();
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  }
 
-    function updateMetaRow() {
-      var row = document.getElementById("tv-meta-row");
-      if (!row) return;
-      row.textContent =
-        currentPrefs.preferred_format +
-        " · " +
-        currentPrefs.preferred_quality +
-        " · " +
-        currentPrefs.preferred_genre;
-    }
-
-    function applyLanguage(lang) {
-      currentLang = I18N[lang] ? lang : "en";
-      var dict = I18N[currentLang];
-      var nodes = document.querySelectorAll("[data-i18n]");
-      for (var i = 0; i < nodes.length; i += 1) {
-        var el = nodes[i];
-        var key = el.getAttribute("data-i18n");
-        if (dict[key]) el.textContent = dict[key];
-      }
-      updateMetaRow();
-    }
-
-    function showTab(target, shouldScroll) {
-      if (VALID_TABS.indexOf(target) === -1) return;
-      haptic();
-
-      var panels = document.querySelectorAll(".panel");
-      for (var i = 0; i < panels.length; i += 1) {
-        panels[i].classList.toggle("active", panels[i].getAttribute("data-tab") === target);
-      }
-
-      var navButtons = document.querySelectorAll(".nav-btn");
-      for (var j = 0; j < navButtons.length; j += 1) {
-        var active = navButtons[j].getAttribute("data-target") === target;
-        navButtons[j].classList.toggle("active", active);
-        navButtons[j].setAttribute("aria-selected", active ? "true" : "false");
-      }
-
-      var quickButtons = document.querySelectorAll(".quick-btn");
-      for (var k = 0; k < quickButtons.length; k += 1) {
-        quickButtons[k].classList.toggle(
-          "active",
-          quickButtons[k].getAttribute("data-target") === target
-        );
-      }
-
-      // Focus the right input smoothly on Android when switching to Text-to-Video or Image-to-Video
-      if (window.location.hash !== "#" + target) {
-        try {
-          window.history.replaceState(null, "", "#" + target);
-        } catch (err) {
-          // Ignore restricted history APIs
-        }
-      }
-
-      if (shouldScroll !== false) safeScrollTop();
-    }
-
-    // Event delegation on bottom navigation (rock-solid on Android WebView)
-    var bottomNav = document.querySelector(".bottom-nav");
-    if (bottomNav) {
-      bottomNav.addEventListener("click", function (ev) {
-        var btn = ev.target.closest ? ev.target.closest(".nav-btn") : null;
-        if (btn) showTab(btn.getAttribute("data-target"), true);
+  function populateGenreSelects() {
+    ["filmGenre", "imgGenre", "scriptGenre", "videoGenre", "setGenre"].forEach((id) => {
+      const sel = $(id);
+      if (!sel) return;
+      const prev = sel.value;
+      sel.textContent = "";
+      filmGenres.forEach((g) => {
+        const opt = document.createElement("option");
+        opt.value = g.id;
+        opt.textContent = g.label;
+        sel.appendChild(opt);
       });
-    }
+      if (prev && filmGenres.some((g) => g.id === prev)) sel.value = prev;
+    });
+    updateFilmGenreNote();
+    renderDashGenres();
+  }
 
-    // Event delegation on quick action buttons (Text-to-Video / Image-to-Video)
-    var quickActions = document.querySelector(".quick-actions");
-    if (quickActions) {
-      quickActions.addEventListener("click", function (ev) {
-        var btn = ev.target.closest ? ev.target.closest(".quick-btn") : null;
-        if (btn) showTab(btn.getAttribute("data-target"), true);
+  function updateFilmGenreNote() {
+    const selId = $("filmGenre").value || "drama";
+    const g = filmGenres.find((item) => item.id === selId) || filmGenres[0];
+    $("filmGenreNote").textContent = `Style: ${g.label} · ${g.lighting} · Content rule: ${g.safetyNote}.`;
+  }
+
+  function renderDashGenres() {
+    const grid = $("dashGenreGrid");
+    grid.textContent = "";
+    filmGenres.forEach((g) => {
+      const card = document.createElement("button");
+      card.type = "button";
+      card.className = "genre-card";
+      const title = document.createElement("div");
+      title.className = "genre-card-title";
+      title.textContent = g.label;
+      const sub = document.createElement("div");
+      sub.className = "genre-card-sub";
+      sub.textContent = g.id === "action" ? "Fictional, PG-13 non-graphic · " + g.lighting : g.lighting;
+      card.append(title, sub);
+      card.addEventListener("click", () => {
+        $("filmGenre").value = g.id;
+        $("imgGenre").value = g.id;
+        activeProject.genre = g.id;
+        updateFilmGenreNote();
+        switchTab("film");
       });
-    }
+      grid.appendChild(card);
+    });
+  }
 
-    var quickLangBtn = document.getElementById("quick-lang-btn");
-    if (quickLangBtn) {
-      quickLangBtn.addEventListener("click", function () {
-        showTab("settings", true);
-      });
-    }
+  function renderEngineStatus() {
+    const grid = $("statusGrid");
+    grid.textContent = "";
+    const s = serverStatus;
+    if (!s) return;
 
-    window.addEventListener("hashchange", function () {
-      var hashTab = window.location.hash.replace(/^#/, "");
-      if (VALID_TABS.indexOf(hashTab) !== -1) showTab(hashTab, false);
+    const items = [
+      { name: "Bot Service", val: s.bot_running ? "Online" : s.bot_status || "Standalone", ok: Boolean(s.bot_running) },
+      { name: "Script & Screenplay", val: s.gemini_configured ? `Gemini (${s.gemini_model})` : "Needs GEMINI_API_KEY", ok: Boolean(s.gemini_configured) },
+      { name: "AI Image Studio", val: s.image_configured ? `${s.image_provider} ready` : "Needs Image API Key", ok: Boolean(s.image_configured) },
+      { name: "Video Engine", val: s.video_is_demo ? "FFmpeg Storyboard Demo" : `${s.video_mode}`, ok: !s.video_is_demo },
+      { name: "Voice Narration", val: "edge-tts (EN / AM native)", ok: true },
+      { name: "FFmpeg Renderer", val: s.ffmpeg_available ? "Available" : "Missing", ok: Boolean(s.ffmpeg_available) },
+    ];
+
+    items.forEach((item) => {
+      const card = document.createElement("div");
+      card.className = "engine-card";
+      const n = document.createElement("div");
+      n.className = "engine-name";
+      n.textContent = item.name;
+      const v = document.createElement("div");
+      v.className = `engine-val ${item.ok ? "engine-ok" : "engine-warn"}`;
+      v.textContent = item.val;
+      card.append(n, v);
+      grid.appendChild(card);
     });
 
-    function setResultMessage(id, text, kind) {
-      var box = document.getElementById(id);
-      if (!box) return;
-      box.className = "result-box" + (kind ? " " + kind : "");
-      box.textContent = text;
-      box.classList.remove("hidden");
+    $("imageConfigNote").textContent = s.image_configured
+      ? `Connected image provider: ${s.image_provider} (${s.image_model}).`
+      : "Image API not configured yet. Set a billing-enabled GEMINI_API_KEY or HF_API_TOKEN on Railway.";
+    $("scriptConfigNote").textContent = s.gemini_configured
+      ? `Connected to Gemini (${s.gemini_model}). Writes Tigrinya, Amharic & English scripts.`
+      : "GEMINI_API_KEY is not set on Railway yet. Add it to enable live AI script writing.";
+    $("videoModeNote").textContent = s.video_is_demo
+      ? "Running in honest FFmpeg Storyboard Demo mode with GLOBAL AI STUDIO 2027 watermark. Connect a paid video API key on Railway for real AI video."
+      : `Connected to live video provider: ${s.video_mode} (${s.video_model}).`;
+  }
+
+  function updateCreditUI() {
+    if (!currentUser) {
+      $("creditBadge").textContent = "Credits: —";
+      $("railCreditText").textContent = "Sign in on Telegram";
+      $("authBadge").textContent = initData ? "Auth pending" : "Preview Mode";
+      $("authBadge").className = "status-chip";
+      return;
     }
+    const text = `${currentUser.daily_used}/${currentUser.daily_limit}`;
+    $("creditBadge").textContent = `Credits: ${text}`;
+    $("railCreditText").textContent = `${text} (${currentUser.plan_name})`;
+    $("authBadge").textContent = currentUser.first_name
+      ? `Signed in · ${currentUser.first_name}`
+      : `ID ${currentUser.telegram_id}`;
+    $("authBadge").className = "status-chip chip-ok";
+    $("dashProjectsCount").textContent = String(currentUser.projects_count ?? savedProjects.length);
+    $("dashCreationsCount").textContent = String(currentUser.total_created ?? 0);
+  }
 
-    function readApiError(res, fallback) {
-      return res
-        .text()
-        .then(function (raw) {
-          try {
-            var parsed = JSON.parse(raw);
-            if (parsed && parsed.error) return String(parsed.error);
-          } catch (err) {
-            // Non-JSON error page (for example 404 HTML when opened statically)
-          }
-          if (res.status === 401) return t("open_in_tg");
-          if (res.status === 404) {
-            return "Backend endpoint not found (HTTP 404). Make sure Railway is running bot.py with miniapp_server.py.";
-          }
-          if (res.status === 413) return t("image_too_big");
-          if (res.status === 429) return "Rate limit or daily allowance reached. Please try again later.";
-          if (res.status === 503) return "Service is temporarily unavailable or not configured on Railway yet.";
-          return fallback + " (HTTP " + res.status + ")";
-        })
-        .catch(function () {
-          return fallback + " (HTTP " + res.status + ")";
-        });
+  function syncSettingsForm() {
+    if (!currentUser) return;
+    currentLang = currentUser.language || "en";
+    $("setLang").value = currentLang;
+    $("quickLangSelect").value = currentLang;
+    $("setFormat").value = currentUser.preferred_format || "16:9";
+    $("setQuality").value = currentUser.preferred_quality || "480p";
+    $("setVoice").value = currentUser.preferred_voice || "female";
+    $("setGenre").value = currentUser.preferred_genre || "drama";
+    $("setSubtitles").checked = currentUser.subtitles_enabled !== false;
+    $("setBgAudio").checked = Boolean(currentUser.bg_audio_enabled);
+    $("setNotifications").checked = currentUser.notifications_enabled !== false;
+    $("voiceGender").value = currentUser.preferred_voice || "female";
+    $("imgRatio").value = currentUser.preferred_format || "16:9";
+    applyTranslations();
+  }
+
+  function renderProfile() {
+    const box = $("profileDetails");
+    box.textContent = "";
+    if (!currentUser) {
+      const p = document.createElement("p");
+      p.className = "muted-note";
+      p.textContent = "Open via @GlobalAIStudio2027Bot on Telegram to authenticate your studio account.";
+      box.appendChild(p);
+      return;
     }
+    const rows = [
+      `Telegram ID: ${currentUser.telegram_id}`,
+      `Name: ${currentUser.first_name || "Creator"}`,
+      `Plan: ${currentUser.plan_name} (${currentUser.daily_used}/${currentUser.daily_limit} today)`,
+      `Total Creations: ${currentUser.total_created} · Saved Projects: ${currentUser.projects_count ?? savedProjects.length}`,
+      `Session: Active (${sessionToken ? "In-memory Bearer Token" : "Telegram initData"})`,
+    ];
+    rows.forEach((r) => {
+      const div = document.createElement("div");
+      div.textContent = r;
+      box.appendChild(div);
+    });
 
-    function renderMediaResult(id, blob, mime, filename, notice) {
-      var box = document.getElementById(id);
-      if (!box) return;
-      var url = URL.createObjectURL(blob);
-      activeBlobUrls.push(url);
-      box.className = "result-box";
-      box.innerHTML = "";
+    const histList = $("recentHistoryList");
+    histList.textContent = "";
+    const hist = Array.isArray(currentUser.recent_history) ? currentUser.recent_history : [];
+    if (hist.length === 0) {
+      const empty = document.createElement("div");
+      empty.className = "muted-note";
+      empty.textContent = "No recent creations yet.";
+      histList.appendChild(empty);
+      return;
+    }
+    hist.forEach((item) => {
+      const row = document.createElement("div");
+      row.className = "history-item";
+      const title = document.createElement("div");
+      title.textContent = `${item.service} · ${String(item.prompt || "").slice(0, 70)}`;
+      const meta = document.createElement("div");
+      meta.className = "history-item-meta";
+      meta.textContent = `${item.genre} · ${item.format} · ${item.quality} · ${String(item.created_at || "").slice(0, 16)}`;
+      row.append(title, meta);
+      histList.appendChild(row);
+    });
+  }
 
-      var tag = mime.indexOf("audio/") === 0 ? "audio" : "video";
-      var media = document.createElement(tag);
-      media.src = url;
-      media.controls = true;
-      media.playsInline = true;
-      media.className = "result-media";
-      box.appendChild(media);
+  // ---------- Film Studio / Scene Editor ----------
 
-      var link = document.createElement("a");
-      link.href = url;
-      link.download = filename;
-      link.className = "download-link";
-      link.textContent = "Download " + filename;
-      box.appendChild(link);
+  function loadProjectIntoEditor(proj) {
+    activeProject = {
+      ...createBlankProject(),
+      ...proj,
+      scenes: Array.isArray(proj.scenes) && proj.scenes.length > 0 ? proj.scenes : createBlankProject().scenes,
+    };
+    $("filmTitle").value = activeProject.title || "";
+    $("filmIdea").value = activeProject.story_idea || "";
+    $("filmGenre").value = activeProject.genre || "drama";
+    $("filmFormat").value = activeProject.video_format || "16:9";
+    $("filmVoice").value = activeProject.voice_gender || "female";
+    $("filmCharacters").value = activeProject.character_sheet || "";
+    $("filmSubtitles").checked = activeProject.subtitles_enabled !== false;
+    $("filmBgAudio").checked = Boolean(activeProject.bg_audio_enabled);
+    updateFilmGenreNote();
+    renderScenes();
+  }
 
-      if (notice) {
-        var note = document.createElement("div");
-        note.className = "result-note";
-        note.textContent = notice;
-        box.appendChild(note);
+  function readEditorIntoProject() {
+    activeProject.title = $("filmTitle").value.trim() || "Untitled Film Project";
+    activeProject.story_idea = $("filmIdea").value.trim();
+    activeProject.genre = $("filmGenre").value || "drama";
+    activeProject.video_format = $("filmFormat").value || "16:9";
+    activeProject.voice_gender = $("filmVoice").value || "female";
+    activeProject.character_sheet = $("filmCharacters").value.trim();
+    activeProject.subtitles_enabled = $("filmSubtitles").checked;
+    activeProject.bg_audio_enabled = $("filmBgAudio").checked;
+    activeProject.language = currentLang;
+    return activeProject;
+  }
+
+  function renderScenes() {
+    const list = $("sceneList");
+    list.textContent = "";
+    const scenes = activeProject.scenes || [];
+    const totalSec = scenes.reduce((acc, s) => acc + (Number(s.durationSec) || 5), 0);
+    $("sceneSummary").textContent = `${scenes.length} scene(s) · ~${totalSec}s total`;
+
+    scenes.forEach((scene, idx) => {
+      const card = document.createElement("div");
+      card.className = "scene-item";
+
+      const top = document.createElement("div");
+      top.className = "scene-top";
+      const badge = document.createElement("span");
+      badge.className = "scene-badge";
+      badge.textContent = `Scene ${idx + 1}`;
+      const actions = document.createElement("div");
+      actions.className = "inline-actions";
+
+      const btnUp = document.createElement("button");
+      btnUp.type = "button"; btnUp.className = "btn-ghost"; btnUp.textContent = "↑";
+      btnUp.disabled = idx === 0;
+      btnUp.addEventListener("click", () => {
+        const tmp = scenes[idx - 1];
+        scenes[idx - 1] = scenes[idx];
+        scenes[idx] = tmp;
+        renderScenes();
+      });
+
+      const btnDown = document.createElement("button");
+      btnDown.type = "button"; btnDown.className = "btn-ghost"; btnDown.textContent = "↓";
+      btnDown.disabled = idx === scenes.length - 1;
+      btnDown.addEventListener("click", () => {
+        const tmp = scenes[idx + 1];
+        scenes[idx + 1] = scenes[idx];
+        scenes[idx] = tmp;
+        renderScenes();
+      });
+
+      const btnImg = document.createElement("button");
+      btnImg.type = "button"; btnImg.className = "btn-secondary"; btnImg.textContent = "Gen Image";
+      btnImg.addEventListener("click", () => generateSceneImage(idx, card, btnImg));
+
+      const btnDel = document.createElement("button");
+      btnDel.type = "button"; btnDel.className = "btn-danger"; btnDel.textContent = "Remove";
+      btnDel.disabled = scenes.length <= 1;
+      btnDel.addEventListener("click", () => {
+        scenes.splice(idx, 1);
+        renderScenes();
+      });
+
+      actions.append(btnUp, btnDown, btnImg, btnDel);
+      top.append(badge, actions);
+
+      const gridTop = document.createElement("div");
+      gridTop.className = "grid-2";
+
+      const headingRow = makeInputRow("Scene Heading", scene.heading || "", (val) => { scene.heading = val; });
+      const durRow = makeNumberRow("Duration (sec)", scene.durationSec || 5, 3, 15, (val) => {
+        scene.durationSec = Math.max(3, Math.min(15, Number(val) || 5));
+        const sum = scenes.reduce((acc, s) => acc + (Number(s.durationSec) || 5), 0);
+        $("sceneSummary").textContent = `${scenes.length} scene(s) · ~${sum}s total`;
+      });
+      gridTop.append(headingRow, durRow);
+
+      const narRow = makeTextareaRow("Spoken Narration / Subtitles", scene.narration || "", 2, (val) => { scene.narration = val; });
+      const visRow = makeTextareaRow("Visual Prompt (English for image/video models)", scene.visualPrompt || "", 2, (val) => { scene.visualPrompt = val; });
+      const camRow = makeInputRow("Camera Direction", scene.cameraDirection || "", (val) => { scene.cameraDirection = val; });
+
+      card.append(top, gridTop, narRow, visRow, camRow);
+      list.appendChild(card);
+    });
+  }
+
+  function makeInputRow(labelText, value, onInput) {
+    const wrap = document.createElement("div");
+    wrap.className = "form-row";
+    const lbl = document.createElement("label");
+    lbl.textContent = labelText;
+    const inp = document.createElement("input");
+    inp.type = "text";
+    inp.value = value;
+    inp.addEventListener("input", () => onInput(inp.value));
+    wrap.append(lbl, inp);
+    return wrap;
+  }
+
+  function makeNumberRow(labelText, value, min, max, onInput) {
+    const wrap = document.createElement("div");
+    wrap.className = "form-row";
+    const lbl = document.createElement("label");
+    lbl.textContent = labelText;
+    const inp = document.createElement("input");
+    inp.type = "number";
+    inp.min = String(min);
+    inp.max = String(max);
+    inp.value = String(value);
+    inp.addEventListener("input", () => onInput(inp.value));
+    wrap.append(lbl, inp);
+    return wrap;
+  }
+
+  function makeTextareaRow(labelText, value, rows, onInput) {
+    const wrap = document.createElement("div");
+    wrap.className = "form-row";
+    const lbl = document.createElement("label");
+    lbl.textContent = labelText;
+    const ta = document.createElement("textarea");
+    ta.rows = rows;
+    ta.value = value;
+    ta.addEventListener("input", () => onInput(ta.value));
+    wrap.append(lbl, ta);
+    return wrap;
+  }
+
+  async function saveCurrentProject(silent = false) {
+    const payload = readEditorIntoProject();
+    if (!currentUser) {
+      if (!silent) showNotice("filmNotice", "Open via @GlobalAIStudio2027Bot on Telegram to save projects to your account.", "error");
+      return null;
+    }
+    try {
+      const url = payload.id ? `/api/projects/${payload.id}` : "/api/projects";
+      const method = payload.id ? "PUT" : "POST";
+      const resp = await apiFetch(url, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const data = await resp.json();
+      if (!resp.ok) {
+        if (!silent) showNotice("filmNotice", data.error || "Could not save project.", "error");
+        return null;
       }
-      box.classList.remove("hidden");
+      activeProject = data.project;
+      if (!silent) showNotice("filmNotice", `Saved project "${activeProject.title}".`, "ok");
+      await loadProjects();
+      return activeProject;
+    } catch {
+      if (!silent) showNotice("filmNotice", "Network error saving project.", "error");
+      return null;
     }
+  }
 
-    function updateQuotaLabel(used, limit, plan) {
-      var el = document.getElementById("quota-label");
-      if (!el) return;
-      el.textContent = plan + " · " + used + "/" + limit + " today";
+  async function generateSceneImage(idx, cardEl, btnEl) {
+    hideNotice("filmNotice");
+    const saved = await saveCurrentProject(true);
+    if (!saved) {
+      showNotice("filmNotice", "Sign in via Telegram to generate and save scene images.", "error");
+      return;
     }
-
-    function loadBackendStatus() {
-      var banner = document.getElementById("backend-banner");
-      if (!banner) return;
-      fetch(apiUrl("api/status"))
-        .then(function (res) {
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          return res.json();
-        })
-        .then(function (data) {
-          var isDemo = data.video_is_demo || data.video_mode === "storyboard_demo";
-          var videoStatus = isDemo
-            ? "Video: Storyboard Demo (FFmpeg)"
-            : "Video: " + data.video_mode;
-          var scriptStatus = data.gemini_configured
-            ? "Script: Gemini Ready"
-            : "Script: Add GEMINI_API_KEY";
-          var voiceStatus = data.voice_available
-            ? "Voice: edge-tts (EN/AM)"
-            : "Voice: Unavailable";
-          banner.textContent = videoStatus + " · " + scriptStatus + " · " + voiceStatus;
-
-          var tvNote = document.getElementById("tv-mode-note");
-          var ivNote = document.getElementById("iv-mode-note");
-          if (tvNote && isDemo) {
-            tvNote.textContent =
-              "Demo mode active: renders a watermarked FFmpeg MP4 storyboard preview (not generative AI video yet).";
-          }
-          if (ivNote && isDemo) {
-            ivNote.textContent =
-              "Demo mode active: upload a JPG/PNG/WebP photo (max 5 MB) to create a watermarked FFmpeg zoom preview MP4.";
-          }
-        })
-        .catch(function () {
-          banner.textContent =
-            "Backend API not reachable right now. UI buttons still work, but generation requires the Railway server (bot.py + miniapp_server.py).";
-        });
-    }
-
-    function loadProfile() {
-      var warning = document.getElementById("telegram-warning");
-      if (!getInitData()) {
-        if (warning) warning.classList.remove("hidden");
+    btnEl.disabled = true;
+    try {
+      const resp = await apiFetch(`/api/projects/${saved.id}/scenes/${idx}/image`, { method: "POST" });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showNotice("filmNotice", err.error || "Scene image generation unavailable.", "error");
         return;
       }
-      fetch(apiUrl("api/me"), { headers: authHeaders() })
-        .then(function (res) {
-          if (!res.ok) throw new Error("HTTP " + res.status);
-          return res.json();
-        })
-        .then(function (user) {
-          if (warning) warning.classList.add("hidden");
-          currentPrefs = {
-            language: user.language || "en",
-            preferred_format: user.preferred_format || "9:16",
-            preferred_quality: user.preferred_quality || "480p",
-            preferred_voice: user.preferred_voice || "female",
-            preferred_genre: user.preferred_genre || "cinematic",
-          };
-          document.getElementById("set-lang").value = currentPrefs.language;
-          document.getElementById("set-format").value = currentPrefs.preferred_format;
-          document.getElementById("set-quality").value = currentPrefs.preferred_quality;
-          document.getElementById("set-voice").value = currentPrefs.preferred_voice;
-          document.getElementById("set-genre").value = currentPrefs.preferred_genre;
-          document.getElementById("vo-gender").value = currentPrefs.preferred_voice;
-          applyLanguage(currentPrefs.language);
-          updateQuotaLabel(user.daily_used, user.daily_limit, user.plan_name);
-        })
-        .catch(function () {
-          if (warning) warning.classList.remove("hidden");
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      let img = cardEl.querySelector("img.scene-thumb");
+      if (!img) {
+        img = document.createElement("img");
+        img.className = "scene-thumb";
+        cardEl.appendChild(img);
+      }
+      img.src = url;
+      showNotice("filmNotice", resp.headers.get("X-Studio-Notice") || "Scene image generated.", "ok");
+      refreshProfile();
+    } catch {
+      showNotice("filmNotice", "Could not reach image generator.", "error");
+    } finally {
+      btnEl.disabled = false;
+    }
+  }
+
+  async function developProjectScreenplay() {
+    hideNotice("filmNotice");
+    const idea = $("filmIdea").value.trim();
+    if (!idea) {
+      showNotice("filmNotice", "Enter a story idea before developing a screenplay.", "error");
+      return;
+    }
+    $("filmProgress").classList.remove("hidden");
+    $("btnDevelopScreenplay").disabled = true;
+    try {
+      const saved = await saveCurrentProject(true);
+      if (!saved) {
+        showNotice("filmNotice", "Open via @GlobalAIStudio2027Bot on Telegram to develop and save screenplays.", "error");
+        return;
+      }
+      const resp = await apiFetch(`/api/projects/${saved.id}/develop`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ story_idea: idea }),
+      });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        showNotice("filmNotice", data.error || "Screenplay generation failed.", "error");
+        return;
+      }
+      loadProjectIntoEditor(data.project);
+      showNotice("filmNotice", `Screenplay developed (${data.project.scenes.length} scenes). ${data.logline || ""}`, "ok");
+      refreshProfile();
+    } catch {
+      showNotice("filmNotice", "Network error developing screenplay.", "error");
+    } finally {
+      $("filmProgress").classList.add("hidden");
+      $("btnDevelopScreenplay").disabled = false;
+    }
+  }
+
+  async function assembleProjectFilm() {
+    hideNotice("filmNotice");
+    $("filmProgress").classList.remove("hidden");
+    $("btnAssembleFilm").disabled = true;
+    try {
+      const saved = await saveCurrentProject(true);
+      if (!saved) {
+        showNotice("filmNotice", "Open via @GlobalAIStudio2027Bot on Telegram to assemble and export MP4.", "error");
+        return;
+      }
+      const resp = await apiFetch(`/api/projects/${saved.id}/export`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ include_voice: true }),
+      });
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showNotice("filmNotice", err.error || "Film export failed.", "error");
+        return;
+      }
+      const blob = await resp.blob();
+      const url = URL.createObjectURL(blob);
+      const box = $("filmPreviewBox");
+      box.classList.remove("empty-preview");
+      box.textContent = "";
+      const video = document.createElement("video");
+      video.controls = true;
+      video.playsInline = true;
+      video.src = url;
+      box.appendChild(video);
+
+      const dl = $("filmDownloadMp4");
+      dl.href = url;
+      dl.download = `${(saved.title || "film").toLowerCase().replace(/[^a-z0-9]+/g, "_")}.mp4`;
+      dl.classList.remove("disabled-link");
+
+      showNotice("filmNotice", resp.headers.get("X-Studio-Notice") || "Film exported successfully.", "ok");
+      refreshProfile();
+    } catch {
+      showNotice("filmNotice", "Network error assembling film.", "error");
+    } finally {
+      $("filmProgress").classList.add("hidden");
+      $("btnAssembleFilm").disabled = false;
+    }
+  }
+
+  function downloadClientBlob(content, filename, mime) {
+    const blob = new Blob([content], { type: mime });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = filename;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  }
+
+  function formatSrtTimeClient(totalSeconds) {
+    const safe = Math.max(0, Number(totalSeconds) || 0);
+    const h = String(Math.floor(safe / 3600)).padStart(2, "0");
+    const m = String(Math.floor((safe % 3600) / 60)).padStart(2, "0");
+    const s = String(Math.floor(safe % 60)).padStart(2, "0");
+    const ms = String(Math.round((safe - Math.floor(safe)) * 1000)).padStart(3, "0");
+    return `${h}:${m}:${s},${ms}`;
+  }
+
+  function exportLocalSrt() {
+    const p = readEditorIntoProject();
+    let cur = 0;
+    const blocks = [];
+    (p.scenes || []).forEach((s, i) => {
+      const dur = Math.max(3, Math.min(15, Number(s.durationSec) || 5));
+      const text = (s.narration || s.heading || `Scene ${i + 1}`).trim();
+      blocks.push(`${i + 1}\n${formatSrtTimeClient(cur)} --> ${formatSrtTimeClient(cur + dur)}\n${text}`);
+      cur += dur;
+    });
+    const slug = (p.title || "film").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    downloadClientBlob(`${blocks.join("\n\n")}\n`, `${slug}.srt`, "application/x-subrip;charset=utf-8");
+  }
+
+  function exportLocalTxt() {
+    const p = readEditorIntoProject();
+    const lines = [
+      "GLOBAL AI STUDIO 2027 — SCREENPLAY",
+      "=".repeat(40),
+      `Title: ${p.title}`,
+      `Genre: ${p.genre} | Format: ${p.video_format}`,
+      "",
+      `STORY IDEA: ${p.story_idea}`,
+      p.character_sheet ? `CHARACTERS: ${p.character_sheet}` : "",
+      "",
+    ];
+    (p.scenes || []).forEach((s, i) => {
+      lines.push(`SCENE ${i + 1} — ${s.heading || "Untitled"} (${s.durationSec || 5}s)`);
+      lines.push(`Camera: ${s.cameraDirection || ""}`);
+      lines.push(`Narration: ${s.narration || ""}`);
+      lines.push(`Visual Prompt: ${s.visualPrompt || ""}\n`);
+    });
+    const slug = (p.title || "film").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    downloadClientBlob(lines.join("\n"), `${slug}_screenplay.txt`, "text/plain;charset=utf-8");
+  }
+
+  function exportLocalJson() {
+    const p = readEditorIntoProject();
+    const slug = (p.title || "film").toLowerCase().replace(/[^a-z0-9]+/g, "_");
+    downloadClientBlob(JSON.stringify(p, null, 2), `${slug}.json`, "application/json");
+  }
+
+  // ---------- Projects List ----------
+
+  async function loadProjects() {
+    const container = $("projectsList");
+    container.textContent = "";
+    if (!currentUser) {
+      const p = document.createElement("p");
+      p.className = "muted-note";
+      p.textContent = "Open inside @GlobalAIStudio2027Bot on Telegram to load your saved projects.";
+      container.appendChild(p);
+      return;
+    }
+    try {
+      const resp = await apiFetch("/api/projects");
+      if (!resp.ok) return;
+      const data = await resp.json();
+      savedProjects = Array.isArray(data.projects) ? data.projects : [];
+      $("dashProjectsCount").textContent = String(savedProjects.length);
+      if (savedProjects.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "muted-note";
+        empty.textContent = "No saved projects yet. Start one in Film Studio!";
+        container.appendChild(empty);
+        return;
+      }
+      savedProjects.forEach((proj) => {
+        const card = document.createElement("div");
+        card.className = "project-card";
+        const title = document.createElement("div");
+        title.className = "project-title";
+        title.textContent = proj.title;
+        const meta = document.createElement("div");
+        meta.className = "project-meta";
+        const gObj = filmGenres.find((g) => g.id === proj.genre);
+        meta.textContent = `${gObj ? gObj.label : proj.genre} · ${proj.video_format} · ${(proj.scenes || []).length} scenes · ${proj.status}`;
+        const btns = document.createElement("div");
+        btns.className = "inline-actions";
+        const btnOpen = document.createElement("button");
+        btnOpen.type = "button"; btnOpen.className = "btn-secondary"; btnOpen.textContent = "Open in Editor";
+        btnOpen.addEventListener("click", () => {
+          loadProjectIntoEditor(proj);
+          switchTab("film");
         });
-    }
-
-    function refreshQuota() {
-      if (!getInitData()) return;
-      fetch(apiUrl("api/me"), { headers: authHeaders() })
-        .then(function (res) {
-          return res.ok ? res.json() : null;
-        })
-        .then(function (user) {
-          if (user) updateQuotaLabel(user.daily_used, user.daily_limit, user.plan_name);
-        })
-        .catch(function () {
-          // Silent refresh failure
+        const btnDel = document.createElement("button");
+        btnDel.type = "button"; btnDel.className = "btn-danger"; btnDel.textContent = "Delete";
+        btnDel.addEventListener("click", async () => {
+          await apiFetch(`/api/projects/${proj.id}`, { method: "DELETE" });
+          await loadProjects();
         });
-    }
-
-    // Image preview & validation
-    var ivFileInput = document.getElementById("iv-file");
-    if (ivFileInput) {
-      ivFileInput.addEventListener("change", function (ev) {
-        var file = ev.target.files && ev.target.files[0];
-        var preview = document.getElementById("iv-preview");
-        var meta = document.getElementById("iv-file-meta");
-        if (!file) {
-          preview.classList.add("hidden");
-          meta.classList.add("hidden");
-          return;
-        }
-        if (file.type && ALLOWED_IMAGE_TYPES.indexOf(file.type) === -1) {
-          setResultMessage("res-image-video", t("image_bad_type"), "error");
-          ev.target.value = "";
-          preview.classList.add("hidden");
-          meta.classList.add("hidden");
-          return;
-        }
-        if (file.size > MAX_IMAGE_BYTES) {
-          setResultMessage("res-image-video", t("image_too_big"), "error");
-          ev.target.value = "";
-          preview.classList.add("hidden");
-          meta.classList.add("hidden");
-          return;
-        }
-        var url = URL.createObjectURL(file);
-        activeBlobUrls.push(url);
-        preview.src = url;
-        preview.classList.remove("hidden");
-        meta.textContent = file.name + " (" + (file.size / 1024).toFixed(0) + " KB)";
-        meta.classList.remove("hidden");
-        var resBox = document.getElementById("res-image-video");
-        if (resBox && resBox.classList.contains("error")) resBox.classList.add("hidden");
+        btns.append(btnOpen, btnDel);
+        card.append(title, meta, btns);
+        container.appendChild(card);
       });
+    } catch {
+      // ignore load failure
     }
+  }
 
-    // Instant language preview when changing the Language dropdown
-    var setLangEl = document.getElementById("set-lang");
-    if (setLangEl) {
-      setLangEl.addEventListener("change", function () {
-        currentPrefs.language = setLangEl.value;
-        applyLanguage(setLangEl.value);
+  // ---------- Auth & Boot ----------
+
+  async function loginWithTelegram() {
+    if (!initData) {
+      setBanner("Preview Mode: Open this Mini App inside @GlobalAIStudio2027Bot on Telegram to sign in and run AI generations.");
+      updateCreditUI();
+      return;
+    }
+    try {
+      const resp = await fetch(`${apiBase()}/api/auth/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ initData }),
       });
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        setBanner(data.error || "Telegram authentication failed. Please reopen from the bot.");
+        return;
+      }
+      sessionToken = data.session_token || "";
+      currentUser = data.user || null;
+      setBanner("");
+      syncSettingsForm();
+      updateCreditUI();
+      renderProfile();
+      await loadProjects();
+    } catch {
+      setBanner("Could not reach the authentication server.");
     }
+  }
 
-    // Save Settings
-    var formSettings = document.getElementById("form-settings");
-    if (formSettings) {
-      formSettings.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var btn = document.getElementById("btn-save-settings");
-        var payload = {
-          language: document.getElementById("set-lang").value,
-          preferred_format: document.getElementById("set-format").value,
-          preferred_quality: document.getElementById("set-quality").value,
-          preferred_voice: document.getElementById("set-voice").value,
-          preferred_genre: document.getElementById("set-genre").value,
-        };
+  async function refreshProfile() {
+    if (!sessionToken && !initData) return;
+    try {
+      const resp = await apiFetch("/api/me");
+      if (!resp.ok) return;
+      currentUser = await resp.json();
+      updateCreditUI();
+      renderProfile();
+    } catch {
+      // ignore
+    }
+  }
 
-        currentPrefs = payload;
-        applyLanguage(payload.language);
-        document.getElementById("vo-gender").value = payload.preferred_voice;
+  async function logoutSession() {
+    try {
+      await apiFetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // ignore
+    }
+    sessionToken = "";
+    currentUser = null;
+    savedProjects = [];
+    updateCreditUI();
+    renderProfile();
+    showNotice("settingsNotice", "Signed out and revoked your active session token.", "ok");
+  }
 
-        if (!getInitData()) {
-          setResultMessage(
-            "res-settings",
-            "Language updated in preview. " + t("open_in_tg"),
-            ""
-          );
-          return;
-        }
+  async function savePreferences(overrides = {}) {
+    if (!currentUser) {
+      if (overrides.language) {
+        currentLang = overrides.language;
+        applyTranslations();
+      }
+      return;
+    }
+    const body = {
+      language: $("setLang").value,
+      preferred_format: $("setFormat").value,
+      preferred_quality: $("setQuality").value,
+      preferred_voice: $("setVoice").value,
+      preferred_genre: $("setGenre").value,
+      subtitles_enabled: $("setSubtitles").checked,
+      bg_audio_enabled: $("setBgAudio").checked,
+      notifications_enabled: $("setNotifications").checked,
+      ...overrides,
+    };
+    const resp = await apiFetch("/api/settings", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = await resp.json().catch(() => ({}));
+    if (!resp.ok) {
+      showNotice("settingsNotice", data.error || "Could not save settings.", "error");
+      return;
+    }
+    currentUser = data.user || currentUser;
+    syncSettingsForm();
+    updateCreditUI();
+    showNotice("settingsNotice", "Studio preferences saved.", "ok");
+  }
 
-        btn.disabled = true;
-        fetch(apiUrl("api/settings"), {
+  // ---------- Individual Tools ----------
+
+  async function runMediaEndpoint(url, opts, { btnId, progId, noticeId, resultId, kind, dlName }) {
+    hideNotice(noticeId);
+    $(progId).classList.remove("hidden");
+    $(btnId).disabled = true;
+    try {
+      const resp = await apiFetch(url, opts);
+      if (!resp.ok) {
+        const err = await resp.json().catch(() => ({}));
+        showNotice(noticeId, err.error || "Request failed.", "error");
+        return;
+      }
+      const blob = await resp.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const box = $(resultId);
+      box.classList.remove("empty-preview");
+      box.textContent = "";
+
+      if (kind === "image") {
+        const img = document.createElement("img");
+        img.src = objUrl;
+        box.appendChild(img);
+      } else if (kind === "video") {
+        const v = document.createElement("video");
+        v.controls = true; v.playsInline = true; v.src = objUrl;
+        box.appendChild(v);
+      } else if (kind === "audio") {
+        const a = document.createElement("audio");
+        a.controls = true; a.src = objUrl;
+        box.appendChild(a);
+      }
+      const link = document.createElement("a");
+      link.href = objUrl;
+      link.download = dlName;
+      link.className = "btn-secondary";
+      link.textContent = `Download ${dlName}`;
+      box.appendChild(link);
+
+      showNotice(noticeId, resp.headers.get("X-Studio-Notice") || "Generation completed.", "ok");
+      refreshProfile();
+    } catch {
+      showNotice(noticeId, "Network error reaching studio server.", "error");
+    } finally {
+      $(progId).classList.add("hidden");
+      $(btnId).disabled = false;
+    }
+  }
+
+  function wireEvents() {
+    document.querySelectorAll(".nav-item").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+    });
+    document.querySelectorAll("[data-goto]").forEach((btn) => {
+      btn.addEventListener("click", () => switchTab(btn.dataset.goto));
+    });
+    $("quickLangSelect").addEventListener("change", (e) => {
+      currentLang = e.target.value;
+      $("setLang").value = currentLang;
+      applyTranslations();
+      if (currentUser) savePreferences({ language: currentLang });
+    });
+    $("filmGenre").addEventListener("change", updateFilmGenreNote);
+
+    $("btnNewProject").addEventListener("click", () => {
+      loadProjectIntoEditor(createBlankProject());
+      showNotice("filmNotice", "Started a fresh film project draft.", "ok");
+    });
+    $("btnCreateFromProjects").addEventListener("click", () => {
+      loadProjectIntoEditor(createBlankProject());
+      switchTab("film");
+    });
+    $("btnSaveProject").addEventListener("click", () => saveCurrentProject(false));
+    $("btnAddScene").addEventListener("click", () => {
+      if ((activeProject.scenes || []).length >= 8) {
+        showNotice("filmNotice", "Maximum 8 scenes per project.", "error");
+        return;
+      }
+      activeProject.scenes.push({
+        number: activeProject.scenes.length + 1,
+        heading: `Scene ${activeProject.scenes.length + 1}`,
+        durationSec: 5,
+        narration: "",
+        visualPrompt: "",
+        cameraDirection: "Medium cinema shot",
+      });
+      renderScenes();
+    });
+    $("btnDevelopScreenplay").addEventListener("click", developProjectScreenplay);
+    $("btnAssembleFilm").addEventListener("click", assembleProjectFilm);
+    $("btnExportSrt").addEventListener("click", exportLocalSrt);
+    $("btnExportTxt").addEventListener("click", exportLocalTxt);
+    $("btnExportJson").addEventListener("click", exportLocalJson);
+
+    $("btnImage").addEventListener("click", () => {
+      const prompt = $("imgPrompt").value.trim();
+      if (!prompt) { showNotice("imageNotice", "Enter a scene description first.", "error"); return; }
+      runMediaEndpoint(
+        "/api/image",
+        {
           method: "POST",
-          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
-          body: JSON.stringify(payload),
-        })
-          .then(function (res) {
-            if (!res.ok) {
-              return readApiError(res, "Could not save settings").then(function (msg) {
-                setResultMessage("res-settings", msg, "error");
-              });
-            }
-            setResultMessage("res-settings", t("saved_ok"), "ok");
-          })
-          .catch(function () {
-            setResultMessage("res-settings", "Network error while saving settings.", "error");
-          })
-          .finally(function () {
-            btn.disabled = false;
-          });
-      });
-    }
-
-    // Text-to-Video
-    var formTextVideo = document.getElementById("form-text-video");
-    if (formTextVideo) {
-      formTextVideo.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var promptEl = document.getElementById("tv-prompt");
-        var prompt = promptEl ? promptEl.value.trim() : "";
-        if (!prompt) {
-          setResultMessage("res-text-video", t("need_prompt"), "error");
-          if (promptEl) promptEl.focus();
-          return;
-        }
-        if (!getInitData()) {
-          setResultMessage("res-text-video", t("open_in_tg"), "error");
-          return;
-        }
-
-        var btn = document.getElementById("btn-text-video");
-        btn.disabled = true;
-        setResultMessage("res-text-video", t("working"));
-        fetch(apiUrl("api/video"), {
-          method: "POST",
-          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
-          body: JSON.stringify({ prompt: prompt }),
-        })
-          .then(function (res) {
-            if (!res.ok) {
-              return readApiError(res, "Video preview failed").then(function (msg) {
-                setResultMessage("res-text-video", msg, "error");
-              });
-            }
-            var notice = res.headers.get("X-Studio-Notice") || "";
-            return res.blob().then(function (blob) {
-              renderMediaResult(
-                "res-text-video",
-                blob,
-                "video/mp4",
-                "global_ai_studio_preview.mp4",
-                notice
-              );
-              refreshQuota();
-            });
-          })
-          .catch(function () {
-            setResultMessage(
-              "res-text-video",
-              "Network error reaching the Railway bot server. Please check your connection and retry.",
-              "error"
-            );
-          })
-          .finally(function () {
-            btn.disabled = false;
-          });
-      });
-    }
-
-    // Image-to-Video
-    var formImageVideo = document.getElementById("form-image-video");
-    if (formImageVideo) {
-      formImageVideo.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var file = ivFileInput && ivFileInput.files ? ivFileInput.files[0] : null;
-        if (!file) {
-          setResultMessage("res-image-video", t("need_image"), "error");
-          return;
-        }
-        if (file.size > MAX_IMAGE_BYTES) {
-          setResultMessage("res-image-video", t("image_too_big"), "error");
-          return;
-        }
-        if (!getInitData()) {
-          setResultMessage("res-image-video", t("open_in_tg"), "error");
-          return;
-        }
-
-        var prompt =
-          document.getElementById("iv-prompt").value.trim() || "Animated image preview";
-        var formData = new FormData();
-        formData.append("image", file);
-        formData.append("prompt", prompt);
-
-        var btn = document.getElementById("btn-image-video");
-        btn.disabled = true;
-        setResultMessage("res-image-video", t("working"));
-        fetch(apiUrl("api/image-video"), {
-          method: "POST",
-          headers: authHeaders(),
-          body: formData,
-        })
-          .then(function (res) {
-            if (!res.ok) {
-              return readApiError(res, "Image preview failed").then(function (msg) {
-                setResultMessage("res-image-video", msg, "error");
-              });
-            }
-            var notice = res.headers.get("X-Studio-Notice") || "";
-            return res.blob().then(function (blob) {
-              renderMediaResult(
-                "res-image-video",
-                blob,
-                "video/mp4",
-                "global_ai_studio_image.mp4",
-                notice
-              );
-              refreshQuota();
-            });
-          })
-          .catch(function () {
-            setResultMessage(
-              "res-image-video",
-              "Network error uploading image. Please check your connection and retry.",
-              "error"
-            );
-          })
-          .finally(function () {
-            btn.disabled = false;
-          });
-      });
-    }
-
-    // Script Writer
-    var formScript = document.getElementById("form-script");
-    if (formScript) {
-      formScript.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var promptEl = document.getElementById("sc-prompt");
-        var prompt = promptEl ? promptEl.value.trim() : "";
-        if (!prompt) {
-          setResultMessage("res-script", t("need_prompt"), "error");
-          if (promptEl) promptEl.focus();
-          return;
-        }
-        if (!getInitData()) {
-          setResultMessage("res-script", t("open_in_tg"), "error");
-          return;
-        }
-
-        var btn = document.getElementById("btn-script");
-        btn.disabled = true;
-        setResultMessage("res-script", t("working"));
-        fetch(apiUrl("api/script"), {
-          method: "POST",
-          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
-          body: JSON.stringify({ prompt: prompt }),
-        })
-          .then(function (res) {
-            if (!res.ok) {
-              return readApiError(res, "Script generation failed").then(function (msg) {
-                setResultMessage("res-script", msg, "error");
-              });
-            }
-            return res.json().then(function (data) {
-              setResultMessage("res-script", data.script || "", "");
-              refreshQuota();
-            });
-          })
-          .catch(function () {
-            setResultMessage("res-script", "Network error contacting script writer.", "error");
-          })
-          .finally(function () {
-            btn.disabled = false;
-          });
-      });
-    }
-
-    // Voice Generator
-    var formVoice = document.getElementById("form-voice");
-    if (formVoice) {
-      formVoice.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var textEl = document.getElementById("vo-text");
-        var text = textEl ? textEl.value.trim() : "";
-        if (!text) {
-          setResultMessage("res-voice", t("need_prompt"), "error");
-          if (textEl) textEl.focus();
-          return;
-        }
-        if (!getInitData()) {
-          setResultMessage("res-voice", t("open_in_tg"), "error");
-          return;
-        }
-
-        var gender = document.getElementById("vo-gender").value;
-        var btn = document.getElementById("btn-voice");
-        btn.disabled = true;
-        setResultMessage("res-voice", t("working"));
-        fetch(apiUrl("api/voice"), {
-          method: "POST",
-          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
-          body: JSON.stringify({ text: text, gender: gender }),
-        })
-          .then(function (res) {
-            if (!res.ok) {
-              return readApiError(res, "Voice generation failed").then(function (msg) {
-                setResultMessage("res-voice", msg, "error");
-              });
-            }
-            var voiceName = res.headers.get("X-Voice-Name") || "";
-            var disclosure = res.headers.get("X-Studio-Notice") || "";
-            return res.blob().then(function (blob) {
-              renderMediaResult(
-                "res-voice",
-                blob,
-                "audio/mpeg",
-                "global_ai_studio_voice.mp3",
-                "Voice: " + voiceName + (disclosure ? "\n" + disclosure : "")
-              );
-              refreshQuota();
-            });
-          })
-          .catch(function () {
-            setResultMessage("res-voice", "Network error generating voice.", "error");
-          })
-          .finally(function () {
-            btn.disabled = false;
-          });
-      });
-    }
-
-    // AI Movie Maker
-    var formMovie = document.getElementById("form-movie");
-    if (formMovie) {
-      formMovie.addEventListener("submit", function (ev) {
-        ev.preventDefault();
-        var ideaEl = document.getElementById("mv-idea");
-        var idea = ideaEl ? ideaEl.value.trim() : "";
-        if (!idea) {
-          setResultMessage("res-movie", t("need_prompt"), "error");
-          if (ideaEl) ideaEl.focus();
-          return;
-        }
-        if (!getInitData()) {
-          setResultMessage("res-movie", t("open_in_tg"), "error");
-          return;
-        }
-
-        var btn = document.getElementById("btn-movie");
-        btn.disabled = true;
-        setResultMessage("res-movie", t("working"));
-        fetch(apiUrl("api/movie"), {
-          method: "POST",
-          headers: Object.assign({ "Content-Type": "application/json" }, authHeaders()),
-          body: JSON.stringify({ idea: idea }),
-        })
-          .then(function (res) {
-            if (!res.ok) {
-              return readApiError(res, "Mini movie preview failed").then(function (msg) {
-                setResultMessage("res-movie", msg, "error");
-              });
-            }
-            return res.json().then(function (data) {
-              var binStr = atob(data.video_base64 || "");
-              var bytes = new Uint8Array(binStr.length);
-              for (var i = 0; i < binStr.length; i += 1) {
-                bytes[i] = binStr.charCodeAt(i);
-              }
-              var blob = new Blob([bytes], { type: "video/mp4" });
-              var notice = [data.notice, data.voice_disclosure, data.script]
-                .filter(Boolean)
-                .join("\n\n");
-              renderMediaResult(
-                "res-movie",
-                blob,
-                "video/mp4",
-                "global_ai_studio_movie_preview.mp4",
-                notice
-              );
-              refreshQuota();
-            });
-          })
-          .catch(function () {
-            setResultMessage("res-movie", "Network error creating movie preview.", "error");
-          })
-          .finally(function () {
-            btn.disabled = false;
-          });
-      });
-    }
-
-    window.addEventListener("beforeunload", function () {
-      activeBlobUrls.forEach(function (u) {
-        URL.revokeObjectURL(u);
-      });
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            prompt,
+            genre: $("imgGenre").value,
+            character_sheet: $("imgCharacters").value.trim(),
+            aspect_ratio: $("imgRatio").value,
+          }),
+        },
+        { btnId: "btnImage", progId: "imageProgress", noticeId: "imageNotice", resultId: "imageResult", kind: "image", dlName: "studio_scene.png" }
+      );
     });
 
-    // Honor initial hash if present (e.g. #image-video)
-    var initialTab = window.location.hash.replace(/^#/, "");
-    if (VALID_TABS.indexOf(initialTab) !== -1) {
-      showTab(initialTab, false);
+    $("btnScript").addEventListener("click", async () => {
+      const prompt = $("scriptPrompt").value.trim();
+      if (!prompt) { showNotice("scriptNotice", "Enter a topic first.", "error"); return; }
+      hideNotice("scriptNotice");
+      $("scriptProgress").classList.remove("hidden");
+      $("btnScript").disabled = true;
+      try {
+        const resp = await apiFetch("/api/script", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, genre: $("scriptGenre").value }),
+        });
+        const data = await resp.json().catch(() => ({}));
+        if (!resp.ok) {
+          showNotice("scriptNotice", data.error || "Script generation unavailable.", "error");
+          return;
+        }
+        $("scriptResult").textContent = data.script || "";
+        showNotice("scriptNotice", `Generated via Gemini (${data.model}).`, "ok");
+        refreshProfile();
+      } catch {
+        showNotice("scriptNotice", "Network error generating script.", "error");
+      } finally {
+        $("scriptProgress").classList.add("hidden");
+        $("btnScript").disabled = false;
+      }
+    });
+
+    $("btnCopyScript").addEventListener("click", () => {
+      const text = $("scriptResult").textContent || "";
+      if (navigator.clipboard && text) navigator.clipboard.writeText(text).catch(() => {});
+      showNotice("scriptNotice", "Copied script text to clipboard.", "ok");
+    });
+
+    $("btnScriptToFilm").addEventListener("click", () => {
+      $("filmIdea").value = $("scriptPrompt").value.trim() || $("scriptResult").textContent.slice(0, 600);
+      $("filmGenre").value = $("scriptGenre").value;
+      updateFilmGenreNote();
+      switchTab("film");
+    });
+
+    $("btnVideo").addEventListener("click", () => {
+      const prompt = $("videoPrompt").value.trim();
+      if (!prompt) { showNotice("videoNotice", "Enter a scene description first.", "error"); return; }
+      runMediaEndpoint(
+        "/api/video",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, genre: $("videoGenre").value }),
+        },
+        { btnId: "btnVideo", progId: "videoProgress", noticeId: "videoNotice", resultId: "videoResult", kind: "video", dlName: "studio_video.mp4" }
+      );
+    });
+
+    $("btnImgVideo").addEventListener("click", () => {
+      const file = $("imgFile").files && $("imgFile").files[0];
+      if (!file) { showNotice("imgVideoNotice", "Select an image file first.", "error"); return; }
+      const form = new FormData();
+      form.append("image", file);
+      form.append("prompt", $("imgVideoPrompt").value.trim() || "Animated camera push-in");
+      runMediaEndpoint(
+        "/api/image-video",
+        { method: "POST", body: form },
+        { btnId: "btnImgVideo", progId: "imgVideoProgress", noticeId: "imgVideoNotice", resultId: "imgVideoResult", kind: "video", dlName: "animated_scene.mp4" }
+      );
+    });
+
+    $("btnVoice").addEventListener("click", () => {
+      const text = $("voiceText").value.trim();
+      if (!text) { showNotice("voiceNotice", "Enter narration text first.", "error"); return; }
+      runMediaEndpoint(
+        "/api/voice",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text, gender: $("voiceGender").value }),
+        },
+        { btnId: "btnVoice", progId: "voiceProgress", noticeId: "voiceNotice", resultId: "voiceResult", kind: "audio", dlName: "narration.mp3" }
+      );
+    });
+
+    $("btnSaveSettings").addEventListener("click", () => savePreferences());
+    $("btnLoginSession").addEventListener("click", loginWithTelegram);
+    $("btnLogoutSession").addEventListener("click", logoutSession);
+  }
+
+  async function boot() {
+    populateGenreSelects();
+    loadProjectIntoEditor(activeProject);
+    applyTranslations();
+    wireEvents();
+
+    try {
+      const resp = await fetch(`${apiBase()}/api/status`);
+      if (resp.ok) {
+        serverStatus = await resp.json();
+        if (Array.isArray(serverStatus.film_genres) && serverStatus.film_genres.length > 0) {
+          filmGenres = serverStatus.film_genres;
+          populateGenreSelects();
+        }
+        renderEngineStatus();
+      }
+    } catch {
+      // ignore status error
     }
 
-    loadBackendStatus();
-    loadProfile();
+    await loginWithTelegram();
   }
 
-  if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", init);
-  } else {
-    init();
-  }
+  boot();
 })();

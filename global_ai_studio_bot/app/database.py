@@ -162,6 +162,22 @@ class Database:
             )
             return True, new_used
 
+    def refund_daily_credit(self, telegram_id: int) -> None:
+        """Restore 1 daily credit if an upstream provider fails before delivering media."""
+        today = _utc_today()
+        now = datetime.now(timezone.utc).isoformat()
+        with self._lock, self._connect() as conn:
+            conn.execute(
+                """
+                UPDATE users
+                SET daily_used = CASE WHEN daily_used > 0 THEN daily_used - 1 ELSE 0 END,
+                    total_created = CASE WHEN total_created > 0 THEN total_created - 1 ELSE 0 END,
+                    updated_at = ?
+                WHERE telegram_id = ? AND daily_reset_date = ?
+                """,
+                (now, telegram_id, today),
+            )
+
     def add_creation(
         self,
         telegram_id: int,

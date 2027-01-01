@@ -1,10 +1,18 @@
 export type NavSection =
   | "overview"
-  | "files"
   | "simulator"
+  | "files"
   | "setup"
   | "services"
   | "admin";
+
+export type ServiceKey =
+  | "script_writer"
+  | "image_gen"
+  | "text_to_video"
+  | "image_to_video"
+  | "voice_gen"
+  | "movie_maker";
 
 export interface BotFile {
   path: string;

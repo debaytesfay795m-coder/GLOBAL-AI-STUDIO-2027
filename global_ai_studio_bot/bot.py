@@ -1,4 +1,4 @@
-"""GLOBAL AI STUDIO — Telegram AI Video Bot Entry Point.
+"""GLOBAL AI STUDIO — Telegram AI Video Bot & Mini App Entry Point.
 
 Start here:
   1. Copy .env.example to .env and paste your TELEGRAM_BOT_TOKEN.
@@ -6,9 +6,13 @@ Start here:
 """
 from __future__ import annotations
 
+import asyncio
 import logging
+import signal
+from typing import Any, Optional
 
 from telegram import Update
+from telegram.error import Conflict, InvalidToken, TelegramError
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -44,47 +48,47 @@ from app.handlers.studio import (
     handle_text_message,
 )
 
+logger = logging.getLogger(__name__)
+
 
 async def error_handler(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     """Log errors safely without exposing tokens or crashing the bot."""
-    logging.getLogger(__name__).exception("Unhandled bot error: %s", context.error)
+    err = context.error
+    bot_state: Optional[dict[str, Any]] = context.application.bot_data.get("bot_state")
+    if isinstance(err, Conflict):
+        if bot_state is not None:
+            bot_state["running"] = False
+            bot_state["status"] = "conflict"
+        logger.error("Telegram polling conflict: another bot instance is running with the same token.")
+        return
+    if isinstance(err, InvalidToken):
+        if bot_state is not None:
+            bot_state["running"] = False
+            bot_state["status"] = "invalid_token"
+        logger.error("TELEGRAM_BOT_TOKEN rejected by Telegram API. Check Railway Variables.")
+        return
+
+    logger.exception("Unhandled bot error: %s", err)
     if isinstance(update, Update) and update.effective_message is not None:
         await update.effective_message.reply_text(
             "Sorry, something went wrong while processing your request. Please try again."
         )
 
 
-async def _post_init(application: Application) -> None:
-    """Start the HTTPS Mini App server alongside polling on the same Railway service."""
-    from miniapp_server import start_miniapp_server
-
-    settings: Settings = application.bot_data["settings"]
-    db: Database = application.bot_data["db"]
-    runner = await start_miniapp_server(settings, db)
-    application.bot_data["miniapp_runner"] = runner
-
-
-async def _post_shutdown(application: Application) -> None:
-    runner = application.bot_data.get("miniapp_runner")
-    if runner is not None:
-        await runner.cleanup()
-
-
-def build_application(settings: Settings) -> Application:
+def build_application(
+    settings: Settings,
+    db: Optional[Database] = None,
+    bot_state: Optional[dict[str, Any]] = None,
+) -> Application:
     settings.ensure_dirs()
     settings.validate_for_bot()
 
-    db = Database(settings.database_path, settings.default_daily_free_credits)
+    database = db if db is not None else Database(settings.database_path, settings.default_daily_free_credits)
 
-    app = (
-        Application.builder()
-        .token(settings.telegram_bot_token)
-        .post_init(_post_init)
-        .post_shutdown(_post_shutdown)
-        .build()
-    )
+    app = Application.builder().token(settings.telegram_bot_token).build()
     app.bot_data["settings"] = settings
-    app.bot_data["db"] = db
+    app.bot_data["db"] = database
+    app.bot_data["bot_state"] = bot_state if bot_state is not None else {"running": False, "status": "built"}
 
     # Stage 1 — Core user commands & navigation
     app.add_handler(CommandHandler("start", start_command))
@@ -117,15 +121,92 @@ def build_application(settings: Settings) -> Application:
     return app
 
 
+async def _run_service(settings: Settings) -> None:
+    """Bind the aiohttp Mini App server on 0.0.0.0:$PORT first, then start Telegram polling."""
+    from miniapp_server import start_miniapp_server
+
+    settings.ensure_dirs()
+    db = Database(settings.database_path, settings.default_daily_free_credits)
+    bot_state: dict[str, Any] = {"running": False, "status": "starting"}
+
+    runner = await start_miniapp_server(settings, db, bot_state=bot_state)
+    logger.info(
+        "Startup config | port=%s miniapp_url_set=%s token_set=%s gemini_set=%s image_provider=%s video_provider=%s",
+        settings.port,
+        bool(settings.miniapp_url),
+        bool(settings.telegram_bot_token),
+        bool(settings.gemini_api_key),
+        settings.image_provider,
+        settings.video_provider,
+    )
+
+    stop_event = asyncio.Event()
+    loop = asyncio.get_running_loop()
+    for sig in (signal.SIGINT, signal.SIGTERM):
+        try:
+            loop.add_signal_handler(sig, stop_event.set)
+        except NotImplementedError:
+            pass
+
+    app: Optional[Application] = None
+    try:
+        try:
+            settings.validate_for_bot()
+        except RuntimeError as exc:
+            bot_state["status"] = "missing_token"
+            logger.error("Telegram bot disabled until configured: %s", exc)
+            await stop_event.wait()
+            return
+
+        app = build_application(settings, db=db, bot_state=bot_state)
+        try:
+            await app.initialize()
+            await app.start()
+            if app.updater is None:
+                raise RuntimeError("Telegram updater is unavailable.")
+            await app.updater.start_polling(
+                allowed_updates=Update.ALL_TYPES,
+                drop_pending_updates=False,
+            )
+            bot_state["running"] = True
+            bot_state["status"] = "running"
+            logger.info("GLOBAL AI STUDIO bot polling started successfully.")
+        except InvalidToken:
+            bot_state["status"] = "invalid_token"
+            logger.error("TELEGRAM_BOT_TOKEN was rejected by Telegram. Update it in Railway Variables.")
+        except Conflict:
+            bot_state["status"] = "conflict"
+            logger.error("Telegram polling conflict: another instance is already polling this token.")
+        except TelegramError as exc:
+            bot_state["status"] = "telegram_error"
+            logger.error("Telegram API error during startup: %s", type(exc).__name__)
+        except Exception as exc:
+            bot_state["status"] = "error"
+            logger.exception("Unexpected error starting Telegram bot: %s", type(exc).__name__)
+
+        await stop_event.wait()
+    finally:
+        logger.info("Shutting down GLOBAL AI STUDIO service...")
+        bot_state["running"] = False
+        if app is not None:
+            try:
+                if app.updater is not None and app.updater.running:
+                    await app.updater.stop()
+                if app.running:
+                    await app.stop()
+                await app.shutdown()
+            except Exception:
+                logger.exception("Error while shutting down Telegram application.")
+        await runner.cleanup()
+
+
 def main() -> None:
     settings = Settings()
     logging.basicConfig(
         format="%(asctime)s | %(levelname)s | %(name)s | %(message)s",
         level=getattr(logging, settings.log_level, logging.INFO),
     )
-    app = build_application(settings)
-    logging.getLogger(__name__).info("GLOBAL AI STUDIO bot starting (polling mode)...")
-    app.run_polling(allowed_updates=Update.ALL_TYPES)
+    asyncio.run(_run_service(settings))
 
 
 if __name__ == "__main__":

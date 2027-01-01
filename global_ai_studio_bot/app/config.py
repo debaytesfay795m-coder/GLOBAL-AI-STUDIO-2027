@@ -14,6 +14,8 @@ except ImportError:
 
 load_dotenv()
 
+BASE_DIR = Path(__file__).resolve().parent.parent
+
 
 def _parse_admin_ids(raw: str) -> Set[int]:
     ids: Set[int] = set()
@@ -22,6 +24,39 @@ def _parse_admin_ids(raw: str) -> Set[int]:
         if item.isdigit():
             ids.add(int(item))
     return ids
+
+
+def _env_int(name: str, default: int, minimum: int = 1) -> int:
+    """Safely parse integer environment variables without crashing on blanks."""
+    raw = (os.getenv(name) or "").strip()
+    if not raw:
+        return default
+    try:
+        return max(minimum, int(raw))
+    except ValueError:
+        return default
+
+
+def _normalize_https_url(raw_url: str) -> str:
+    """Ensure Railway public domains or MINIAPP_URL never produce double https:// schemes."""
+    cleaned = (raw_url or "").strip().rstrip("/")
+    if not cleaned:
+        return ""
+    while cleaned.lower().startswith("https://"):
+        cleaned = cleaned[8:].lstrip("/")
+    while cleaned.lower().startswith("http://"):
+        cleaned = cleaned[7:].lstrip("/")
+    if not cleaned:
+        return ""
+    return f"https://{cleaned}"
+
+
+def _resolve_path(env_name: str, default_rel: str) -> Path:
+    raw = (os.getenv(env_name) or "").strip()
+    candidate = Path(raw) if raw else Path(default_rel)
+    if candidate.is_absolute():
+        return candidate
+    return BASE_DIR / candidate
 
 
 @dataclass(frozen=True)
@@ -52,7 +87,7 @@ PLANS: Dict[str, PlanRule] = {
         max_duration_sec=5,
         watermark_required=True,
         monthly_price_usd=0.0,
-        notes="Prototype tier — 480p demo previews, daily limit enforced.",
+        notes="Prototype tier — daily limit enforced.",
     ),
     "creator": PlanRule(
         name="Creator",
@@ -102,42 +137,71 @@ QUALITY_ORDER = {"480p": 1, "720p": 2, "1080p": 3, "4k": 4}
 
 @dataclass(frozen=True)
 class Settings:
-    telegram_bot_token: str = field(default_factory=lambda: os.getenv("TELEGRAM_BOT_TOKEN", "").strip())
-    admin_user_ids: Set[int] = field(default_factory=lambda: _parse_admin_ids(os.getenv("ADMIN_USER_IDS", "")))
-    gemini_api_key: str = field(default_factory=lambda: os.getenv("GEMINI_API_KEY", "").strip())
-    gemini_model: str = field(default_factory=lambda: os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip())
-    video_provider: str = field(default_factory=lambda: os.getenv("VIDEO_PROVIDER", "storyboard_demo").strip().lower())
-    video_api_key: str = field(default_factory=lambda: os.getenv("VIDEO_API_KEY", "").strip())
-    video_api_base_url: str = field(default_factory=lambda: os.getenv("VIDEO_API_BASE_URL", "").strip())
-    database_path: Path = field(default_factory=lambda: Path(os.getenv("DATABASE_PATH", "data/global_ai_studio.db")))
-    temp_media_dir: Path = field(default_factory=lambda: Path(os.getenv("TEMP_MEDIA_DIR", "tmp_media")))
-    max_history_per_user: int = field(default_factory=lambda: max(5, int(os.getenv("MAX_HISTORY_PER_USER", "20"))))
-    brand_watermark: str = field(default_factory=lambda: os.getenv("BRAND_WATERMARK", "GLOBAL AI STUDIO").strip())
-    default_daily_free_credits: int = field(default_factory=lambda: max(1, int(os.getenv("DEFAULT_DAILY_FREE_CREDITS", "3"))))
-    max_prompt_length: int = field(default_factory=lambda: max(100, int(os.getenv("MAX_PROMPT_LENGTH", "800"))))
-    max_requests_per_minute: int = field(default_factory=lambda: max(2, int(os.getenv("MAX_REQUESTS_PER_MINUTE", "10"))))
-    port: int = field(default_factory=lambda: int(os.getenv("PORT", "8080")))
+    telegram_bot_token: str = field(default_factory=lambda: (os.getenv("TELEGRAM_BOT_TOKEN") or "").strip())
+    admin_user_ids: Set[int] = field(default_factory=lambda: _parse_admin_ids(os.getenv("ADMIN_USER_IDS") or ""))
+
+    # Script Writer (Gemini Interactions API — gemini-helium works on standard keys)
+    gemini_api_key: str = field(default_factory=lambda: (os.getenv("GEMINI_API_KEY") or "").strip())
+    gemini_model: str = field(default_factory=lambda: (os.getenv("GEMINI_MODEL") or "gemini-helium").strip())
+
+    # AI Image Generator ("gemini" | "huggingface" | "disabled")
+    image_provider: str = field(default_factory=lambda: (os.getenv("IMAGE_PROVIDER") or "gemini").strip().lower())
+    image_model: str = field(
+        default_factory=lambda: (os.getenv("IMAGE_MODEL") or "gemini-3.1-flash-lite-image").strip()
+    )
+    hf_api_token: str = field(default_factory=lambda: (os.getenv("HF_API_TOKEN") or "").strip())
+    hf_image_model: str = field(
+        default_factory=lambda: (os.getenv("HF_IMAGE_MODEL") or "black-forest-labs/FLUX.1-schnell").strip()
+    )
+
+    # Video Generator ("gemini_omni" | "replicate" | "storyboard_demo")
+    video_provider: str = field(default_factory=lambda: (os.getenv("VIDEO_PROVIDER") or "storyboard_demo").strip().lower())
+    video_model: str = field(default_factory=lambda: (os.getenv("VIDEO_MODEL") or "gemini-omni-1.2-flash").strip())
+    video_api_key: str = field(default_factory=lambda: (os.getenv("VIDEO_API_KEY") or "").strip())
+    video_api_base_url: str = field(default_factory=lambda: (os.getenv("VIDEO_API_BASE_URL") or "").strip())
+
+    database_path: Path = field(default_factory=lambda: _resolve_path("DATABASE_PATH", "data/global_ai_studio.db"))
+    temp_media_dir: Path = field(default_factory=lambda: _resolve_path("TEMP_MEDIA_DIR", "tmp_media"))
+    max_history_per_user: int = field(default_factory=lambda: _env_int("MAX_HISTORY_PER_USER", 20, minimum=5))
+    brand_watermark: str = field(default_factory=lambda: (os.getenv("BRAND_WATERMARK") or "GLOBAL AI STUDIO").strip())
+    default_daily_free_credits: int = field(default_factory=lambda: _env_int("DEFAULT_DAILY_FREE_CREDITS", 3, minimum=1))
+    max_prompt_length: int = field(default_factory=lambda: _env_int("MAX_PROMPT_LENGTH", 800, minimum=100))
+    max_requests_per_minute: int = field(default_factory=lambda: _env_int("MAX_REQUESTS_PER_MINUTE", 10, minimum=2))
+    port: int = field(default_factory=lambda: _env_int("PORT", 8080, minimum=1))
     miniapp_url: str = field(
         default_factory=lambda: (
-            os.getenv("MINIAPP_URL", "").strip()
-            or (
-                f"https://{os.getenv('RAILWAY_PUBLIC_DOMAIN', '').strip()}"
-                if os.getenv("RAILWAY_PUBLIC_DOMAIN", "").strip()
-                else ""
-            )
+            _normalize_https_url(os.getenv("MINIAPP_URL") or "")
+            or _normalize_https_url(os.getenv("RAILWAY_PUBLIC_DOMAIN") or "")
         )
     )
-    log_level: str = field(default_factory=lambda: os.getenv("LOG_LEVEL", "INFO").upper())
+    log_level: str = field(default_factory=lambda: (os.getenv("LOG_LEVEL") or "INFO").strip().upper() or "INFO")
 
     def ensure_dirs(self) -> None:
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         self.temp_media_dir.mkdir(parents=True, exist_ok=True)
 
+    def is_image_configured(self) -> bool:
+        if self.image_provider == "huggingface":
+            return bool(self.hf_api_token)
+        if self.image_provider == "gemini":
+            return bool(self.gemini_api_key)
+        return False
+
+    def is_video_api_configured(self) -> bool:
+        if self.video_provider == "gemini_omni":
+            return bool(self.video_api_key or self.gemini_api_key)
+        if self.video_provider == "replicate":
+            return bool(self.video_api_key)
+        return False
+
+    def is_video_demo(self) -> bool:
+        return self.video_provider == "storyboard_demo" or not self.is_video_api_configured()
+
     def validate_for_bot(self) -> None:
         if not self.telegram_bot_token or self.telegram_bot_token == "YOUR_TELEGRAM_BOT_TOKEN_HERE":
             raise RuntimeError(
                 "TELEGRAM_BOT_TOKEN is missing. Open @BotFather in Telegram, copy your token, "
-                "and add it to your .env file or host Secrets panel."
+                "and add it to your .env file or Railway Variables panel."
             )
 
 
@@ -151,6 +215,9 @@ def get_effective_quality(requested: str, plan_key: str, provider: str) -> tuple
             f"{requested.upper()} is not supported by the free storyboard demo provider. "
             "Adjusted to 720p preview."
         )
+
+    if provider == "gemini_omni" and requested == "480p":
+        return "720p", "Gemini Omni Flash generates 360p/720p/1080p/4K; adjusted to 720p."
 
     if QUALITY_ORDER.get(requested, 1) > QUALITY_ORDER.get(max_allowed, 1):
         return max_allowed, (

@@ -1,6 +1,23 @@
-import { useState } from "react";
-import { Download, Loader2, Send, Trash2, AlertCircle } from "lucide-react";
-import type { GeneratedScript } from "../types";
+import { useEffect, useState } from "react";
+import {
+  AlertCircle,
+  Check,
+  Copy,
+  Download,
+  FileText,
+  Film,
+  Image as ImageIcon,
+  Layers,
+  Loader2,
+  Mic,
+  Send,
+  Trash2,
+  Upload,
+  Video,
+  X,
+} from "lucide-react";
+import type { GeneratedScript, ServiceKey } from "../types";
+import { STUDIO_ASSETS, STUDIO_TOOLS } from "../utils/studioAssets";
 import {
   checkPromptSafety,
   detectLanguage,
@@ -13,86 +30,145 @@ import {
   type VoiceGender,
 } from "../utils/studioLogic";
 
-const BOT_AVATAR = "/src/assets/images/global_ai_avatar_1798616008887.jpg";
-const SCENE_PREVIEW = "/src/assets/images/ethiopia_highlands_scene_1798616008926.jpg";
+interface SimulatorViewProps {
+  initialService?: ServiceKey;
+  onServiceChange?: (service: ServiceKey) => void;
+}
 
 interface HistoryItem {
   id: number;
   service: string;
+  serviceKey: ServiceKey;
   prompt: string;
   format: VideoFormat;
   quality: VideoQuality;
   language: LangCode;
   genre: string;
+  thumb: string;
 }
 
-const WELCOME_COPY: Record<LangCode, { title: string; body: string; langLabel: string }> = {
-  ti: {
-    title: "እንቋዕ ብደሓን መጻእኩም ናብ GLOBAL AI STUDIO",
-    body: "ብቐጥታ ኣብ Telegram AI ስክሪፕት፣ ድምጺን ሓጸርቲ ቪድዮታትን (ምስ GLOBAL AI STUDIO ማርክ) ፍጠሩ።",
-    langLabel: "ትግርኛ (Tigrinya)",
-  },
-  en: {
-    title: "Welcome to GLOBAL AI STUDIO",
-    body: "Create AI scripts, voices, and short watermarked videos right from Telegram. Language is detected automatically or chosen manually.",
-    langLabel: "English",
-  },
-  am: {
-    title: "ወደ GLOBAL AI STUDIO እንኳን በደህና መጡ",
-    body: "በቀጥታ በTelegram AI ስክሪፕት፣ ድምፅ እና አጭር ቪዲዮዎችን (ከGLOBAL AI STUDIO ምልክት ጋር) ይፍጠሩ።",
-    langLabel: "አማርኛ (Amharic)",
-  },
+interface BackendStatus {
+  scriptConfigured: boolean;
+  scriptModel: string;
+  imageConfigured: boolean;
+  imageProvider: string;
+  imageModel: string;
+  videoConfigured: boolean;
+  videoNote: string;
+}
+
+const TOOL_ICONS: Record<ServiceKey, typeof FileText> = {
+  script_writer: FileText,
+  image_gen: ImageIcon,
+  text_to_video: Video,
+  image_to_video: Layers,
+  voice_gen: Mic,
+  movie_maker: Film,
 };
 
-const INITIAL_HISTORY: HistoryItem[] = [
-  {
-    id: 102,
-    service: "Text-to-Video",
-    prompt: "Sunrise over sunlit green highlands at golden hour",
-    format: "9:16",
-    quality: "480p",
-    language: "en",
-    genre: "Cinematic",
-  },
-  {
-    id: 101,
-    service: "AI Script Writer",
-    prompt: "ሰላም ከመይ ኣለኹም፣ ታሪኽ ቡን ኢትዮጵያ",
-    format: "16:9",
-    quality: "480p",
-    language: "ti",
-    genre: "Documentary",
-  },
-];
+const LANG_LABELS: Record<LangCode, string> = {
+  en: "English",
+  ti: "ትግርኛ (Tigrinya)",
+  am: "አማርኛ (Amharic)",
+};
 
-export function SimulatorView() {
+export function SimulatorView({ initialService = "script_writer", onServiceChange }: SimulatorViewProps) {
   const [lang, setLang] = useState<LangCode>("en");
   const [autoDetect, setAutoDetect] = useState(true);
-  const [service, setService] = useState<"text_to_video" | "script_writer" | "voice_gen" | "image_to_video" | "movie_maker">("text_to_video");
-  const [format, setFormat] = useState<VideoFormat>("9:16");
-  const [quality, setQuality] = useState<VideoQuality>("480p");
+  const [service, setService] = useState<ServiceKey>(initialService);
+  const [format, setFormat] = useState<VideoFormat>("16:9");
+  const [quality, setQuality] = useState<VideoQuality>("720p");
   const [voice, setVoice] = useState<VoiceGender>("female");
   const [genre, setGenre] = useState("Cinematic");
-  const [plan, setPlan] = useState<PlanKey>("free");
-  const [prompt, setPrompt] = useState("Golden hour aerial shot over East African highlands");
-  const [history, setHistory] = useState<HistoryItem[]>(INITIAL_HISTORY);
-  const [usedToday, setUsedToday] = useState(1);
+  const [plan, setPlan] = useState<PlanKey>("creator");
+  const [prompt, setPrompt] = useState("Golden hour aerial view over East African highlands");
+  const [sourcePhotoUrl, setSourcePhotoUrl] = useState<string>("");
+  const [sourcePhotoName, setSourcePhotoName] = useState<string>("");
+  const [history, setHistory] = useState<HistoryItem[]>([]);
+  const [usedToday, setUsedToday] = useState(0);
   const [statusNotice, setStatusNotice] = useState<string>("");
   const [errorMsg, setErrorMsg] = useState<string>("");
   const [isRunning, setIsRunning] = useState(false);
   const [scriptResult, setScriptResult] = useState<GeneratedScript | null>(null);
-  const [previewPrompt, setPreviewPrompt] = useState("Golden hour aerial shot over East African highlands");
+  const [generatedImageUrl, setGeneratedImageUrl] = useState<string>("");
+  const [generatedImageMeta, setGeneratedImageMeta] = useState<string>("");
+  const [copiedScript, setCopiedScript] = useState(false);
+  const [apiStatus, setApiStatus] = useState<BackendStatus | null>(null);
 
+  useEffect(() => {
+    setService(initialService);
+    setErrorMsg("");
+    setStatusNotice("");
+  }, [initialService]);
+
+  useEffect(() => {
+    fetch("/api/status")
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => {
+        if (data) setApiStatus(data);
+      })
+      .catch(() => {
+        // Offline safe
+      });
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (sourcePhotoUrl) URL.revokeObjectURL(sourcePhotoUrl);
+      if (generatedImageUrl) URL.revokeObjectURL(generatedImageUrl);
+    };
+  }, [sourcePhotoUrl, generatedImageUrl]);
+
+  const activeToolMeta = STUDIO_TOOLS.find((t) => t.key === service) ?? STUDIO_TOOLS[0];
   const dailyLimit = plan === "free" ? 3 : plan === "creator" ? 15 : 40;
   const qualityCheck = resolveEffectiveQuality(quality, plan, "storyboard_demo");
   const voiceInfo = getVoiceAvailability(lang, voice);
 
-  const aspectClass =
-    format === "9:16"
-      ? "aspect-[9/16] max-w-[200px]"
-      : format === "1:1"
-        ? "aspect-square max-w-[240px]"
-        : "aspect-video w-full";
+  const selectService = (next: ServiceKey) => {
+    setService(next);
+    setErrorMsg("");
+    setStatusNotice("");
+    onServiceChange?.(next);
+  };
+
+  const handlePhotoSelect = (file: File | null) => {
+    setErrorMsg("");
+    if (!file) {
+      if (sourcePhotoUrl) URL.revokeObjectURL(sourcePhotoUrl);
+      setSourcePhotoUrl("");
+      setSourcePhotoName("");
+      return;
+    }
+    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
+      setErrorMsg("Unsupported image format. Choose JPG, PNG, or WebP.");
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      setErrorMsg("Photo is larger than 5 MB. Choose a smaller photo.");
+      return;
+    }
+    if (sourcePhotoUrl) URL.revokeObjectURL(sourcePhotoUrl);
+    setSourcePhotoUrl(URL.createObjectURL(file));
+    setSourcePhotoName(file.name);
+  };
+
+  const handleCopyScript = async () => {
+    if (!scriptResult) return;
+    const text = [
+      scriptResult.title,
+      scriptResult.hook,
+      ...scriptResult.scenes.map(
+        (s) => `Scene ${s.number}: ${s.heading}\n${s.narration}\nVisual: ${s.visualPrompt}`
+      ),
+    ].join("\n\n");
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedScript(true);
+      setTimeout(() => setCopiedScript(false), 1500);
+    } catch {
+      setErrorMsg("Clipboard access blocked — select the script text manually to copy.");
+    }
+  };
 
   const handleRun = async () => {
     setErrorMsg("");
@@ -104,8 +180,15 @@ export function SimulatorView() {
       return;
     }
 
+    if (service === "image_to_video" && !sourcePhotoUrl) {
+      setErrorMsg("Please select a JPG, PNG, or WebP photo first.");
+      return;
+    }
+
     if (usedToday >= dailyLimit) {
-      setErrorMsg(`Daily allowance reached (${usedToday}/${dailyLimit}). Switch plan or wait until tomorrow UTC.`);
+      setErrorMsg(
+        `Daily allowance reached (${usedToday}/${dailyLimit}). Switch plan or wait until tomorrow UTC.`
+      );
       return;
     }
 
@@ -135,15 +218,19 @@ export function SimulatorView() {
           {
             id: (prev[0]?.id ?? 100) + 1,
             service: "AI Script Writer",
+            serviceKey: "script_writer",
             prompt,
             format,
             quality: qualityCheck.effective,
             language: activeLang,
             genre,
+            thumb: STUDIO_ASSETS.heroBackdrop,
           },
           ...prev,
         ]);
-        setStatusNotice(`Live script generated in ${WELCOME_COPY[activeLang].langLabel}.`);
+        setStatusNotice(
+          `Live script generated with ${data.model || "gemini-helium"} in ${LANG_LABELS[activeLang]}.`
+        );
       } catch {
         setErrorMsg("Network error contacting the script server.");
       } finally {
@@ -152,297 +239,340 @@ export function SimulatorView() {
       return;
     }
 
-    // Local prototype preview simulation for media services (clearly labeled as preview)
-    setPreviewPrompt(prompt);
-    setUsedToday((u) => u + 1);
-    const labelMap: Record<string, string> = {
-      text_to_video: "Text-to-Video",
-      image_to_video: "Image-to-Video",
-      voice_gen: "AI Voice Generator",
-      movie_maker: "AI Movie Maker",
-      script_writer: "AI Script Writer",
-    };
-    setHistory((prev) => [
-      {
-        id: (prev[0]?.id ?? 100) + 1,
-        service: labelMap[service],
-        prompt,
-        format,
-        quality: qualityCheck.effective,
-        language: activeLang,
-        genre,
-      },
-      ...prev,
-    ]);
-    setStatusNotice(
-      `Preview added (${labelMap[service]} · ${format} · ${qualityCheck.effective}). ` +
-        (qualityCheck.notice || "Watermark enabled for GLOBAL AI STUDIO.")
+    if (service === "image_gen") {
+      setIsRunning(true);
+      try {
+        const res = await fetch("/api/image", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, aspectRatio: format }),
+        });
+        if (!res.ok) {
+          const errData = await res.json().catch(() => ({}));
+          setErrorMsg(errData.error || `Image generation failed (HTTP ${res.status}).`);
+          return;
+        }
+        const blob = await res.blob();
+        if (generatedImageUrl) URL.revokeObjectURL(generatedImageUrl);
+        const url = URL.createObjectURL(blob);
+        setGeneratedImageUrl(url);
+        setGeneratedImageMeta(res.headers.get("X-Image-Model") || "Real Image API");
+        setScriptResult(null);
+        setUsedToday((u) => u + 1);
+        setHistory((prev) => [
+          {
+            id: (prev[0]?.id ?? 100) + 1,
+            service: "AI Image Generator",
+            serviceKey: "image_gen",
+            prompt,
+            format,
+            quality: "1080p",
+            language: activeLang,
+            genre,
+            thumb: STUDIO_ASSETS.imageStudio,
+          },
+          ...prev,
+        ]);
+        setStatusNotice("Real image generated successfully.");
+      } catch {
+        setErrorMsg("Network error contacting the image generation API.");
+      } finally {
+        setIsRunning(false);
+      }
+      return;
+    }
+
+    if (service === "text_to_video" || service === "image_to_video" || service === "movie_maker") {
+      setIsRunning(true);
+      try {
+        const res = await fetch("/api/video", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ prompt, format }),
+        });
+        const data = await res.json().catch(() => ({}));
+        setErrorMsg(
+          data.error ||
+            "Real AI video generation requires a paid video API key configured on Railway."
+        );
+      } catch {
+        setErrorMsg("Could not reach backend video status endpoint.");
+      } finally {
+        setIsRunning(false);
+      }
+      return;
+    }
+
+    setErrorMsg(
+      "AI Voice Generator (MP3 via edge-tts) runs on the Python Railway server (global_ai_studio_bot). Deploy your bot and open @GlobalAIStudio2027Bot to synthesize real MP3 speech."
     );
   };
 
   const handleDelete = (id: number) => {
     setHistory((prev) => prev.filter((item) => item.id !== id));
-    setStatusNotice(`Deleted creation #${id} from history.`);
+    setStatusNotice(`Removed item #${id} from session history.`);
   };
 
-  const handleDownloadPreview = (item: HistoryItem) => {
-    const summary = [
-      `GLOBAL AI STUDIO — Export Summary`,
-      `ID: #${item.id}`,
-      `Service: ${item.service}`,
-      `Language: ${item.language}`,
-      `Format: ${item.format}`,
-      `Quality: ${item.quality}`,
-      `Genre: ${item.genre}`,
-      `Prompt: ${item.prompt}`,
-      `Note: In Telegram, the bot resends your stored telegram_file_id MP4/MP3 directly.`,
-    ].join("\n");
-    const blob = new Blob([summary], { type: "text/plain;charset=utf-8" });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `global_ai_studio_${item.id}.txt`;
-    document.body.appendChild(a);
-    a.click();
-    document.body.removeChild(a);
-    URL.revokeObjectURL(url);
-  };
+  const ctaLabel =
+    service === "script_writer"
+      ? "Generate Live Script"
+      : service === "image_gen"
+        ? "Generate Real Image"
+        : service === "text_to_video"
+          ? "Run Text-to-Video"
+          : service === "image_to_video"
+            ? "Run Image-to-Video"
+            : service === "voice_gen"
+              ? "Voice (Runs on Railway)"
+              : "Run Movie Maker";
+
+  const monitorFrameClass =
+    format === "9:16"
+      ? "aspect-[9/16] h-[360px] sm:h-[430px] w-auto"
+      : format === "1:1"
+        ? "aspect-square h-[340px] sm:h-[420px] w-auto"
+        : "aspect-video w-full";
+
+  const monitorImage =
+    service === "image_to_video" && sourcePhotoUrl ? sourcePhotoUrl : activeToolMeta.image;
 
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-slate-900 dark:text-white">
-          Interactive Bot Simulator
-        </h1>
-        <p className="text-sm text-slate-600 dark:text-slate-400">
-          Test the Tigrinya, English, and Amharic bot menus, honest quality limits, watermarked format preview, and live Gemini Script Writer.
-        </p>
+      {/* Studio Header & Honest API Status Summary */}
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="space-y-1">
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-slate-900 dark:text-white">
+            Production Suite
+          </h1>
+          <p className="text-sm text-slate-600 dark:text-slate-400">
+            Widescreen studio workspace for live Gemini scripts, real image/video API checks, and
+            export layout framing.
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+          <span
+            className={`whitespace-nowrap ${
+              apiStatus?.scriptConfigured
+                ? "text-blue-600 dark:text-blue-400 font-medium"
+                : "text-amber-600 dark:text-amber-400 font-medium"
+            }`}
+          >
+            Script: {apiStatus?.scriptConfigured ? `Ready (${apiStatus.scriptModel})` : "Needs GEMINI_API_KEY"}
+          </span>
+          <span
+            className={`whitespace-nowrap ${
+              apiStatus?.imageConfigured
+                ? "text-blue-600 dark:text-blue-400 font-medium"
+                : "text-amber-600 dark:text-amber-400 font-medium"
+            }`}
+          >
+            Image: {apiStatus?.imageConfigured ? apiStatus.imageProvider : "Needs HF_API_TOKEN / paid Gemini"}
+          </span>
+          <span className="whitespace-nowrap text-slate-600 dark:text-slate-400">
+            Video: Paid API on Railway
+          </span>
+        </div>
       </div>
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
-        {/* Controls panel */}
-        <div className="xl:col-span-6 space-y-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6">
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-            <div>
-              <label htmlFor="sim-lang" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Language
-              </label>
-              <select
-                id="sim-lang"
-                value={lang}
-                onChange={(e) => setLang(e.target.value as LangCode)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              >
-                <option value="ti">ትግርኛ (Tigrinya)</option>
-                <option value="en">English</option>
-                <option value="am">አማርኛ (Amharic)</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="sim-service" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Bot Service
-              </label>
-              <select
-                id="sim-service"
-                value={service}
-                onChange={(e) => setService(e.target.value as typeof service)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              >
-                <option value="text_to_video">Text-to-Video</option>
-                <option value="image_to_video">Image-to-Video</option>
-                <option value="script_writer">AI Script Writer (Live Gemini)</option>
-                <option value="voice_gen">AI Voice Generator</option>
-                <option value="movie_maker">AI Movie Maker</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="sim-format" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Format
-              </label>
-              <select
-                id="sim-format"
-                value={format}
-                onChange={(e) => setFormat(e.target.value as VideoFormat)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              >
-                <option value="9:16">9:16 Vertical</option>
-                <option value="16:9">16:9 Landscape</option>
-                <option value="1:1">1:1 Square</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="sim-quality" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Quality
-              </label>
-              <select
-                id="sim-quality"
-                value={quality}
-                onChange={(e) => setQuality(e.target.value as VideoQuality)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              >
-                <option value="480p">480p (Fast)</option>
-                <option value="720p">720p (HD)</option>
-                <option value="1080p">1080p (Full HD)</option>
-                <option value="4k">4K (Ultra HD)</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="sim-voice" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Voice
-              </label>
-              <select
-                id="sim-voice"
-                value={voice}
-                onChange={(e) => setVoice(e.target.value as VoiceGender)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              >
-                <option value="female">Female</option>
-                <option value="male">Male</option>
-              </select>
-            </div>
-
-            <div>
-              <label htmlFor="sim-plan" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-                Plan
-              </label>
-              <select
-                id="sim-plan"
-                value={plan}
-                onChange={(e) => setPlan(e.target.value as PlanKey)}
-                className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              >
-                <option value="free">Free (3/day)</option>
-                <option value="creator">Creator (15/day)</option>
-                <option value="pro">Pro (40/day)</option>
-              </select>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <label htmlFor="sim-genre" className="text-xs font-medium text-slate-600 dark:text-slate-400">
-                Genre
-              </label>
-              <select
-                id="sim-genre"
-                value={genre}
-                onChange={(e) => setGenre(e.target.value)}
-                className="px-2.5 py-1.5 text-xs bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              >
-                {["Cinematic", "Documentary", "Education", "Music", "News", "Story", "Business"].map((g) => (
-                  <option key={g} value={g}>{g}</option>
-                ))}
-              </select>
-            </div>
-
-            <label className="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300 cursor-pointer">
-              <input
-                type="checkbox"
-                checked={autoDetect}
-                onChange={(e) => setAutoDetect(e.target.checked)}
-                className="rounded border-slate-300 text-sky-600 focus:ring-sky-500"
-              />
-              Auto-detect language
-            </label>
-          </div>
-
-          {(qualityCheck.notice || voiceInfo.disclosure) && (
-            <div className="space-y-2 p-3.5 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/60 text-xs text-amber-900 dark:text-amber-200">
-              {qualityCheck.notice && <p>{qualityCheck.notice}</p>}
-              {voiceInfo.disclosure && <p>{voiceInfo.disclosure}</p>}
-            </div>
-          )}
-
-          <div>
-            <label htmlFor="sim-prompt" className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Message / Prompt
-            </label>
-            <textarea
-              id="sim-prompt"
-              rows={3}
-              value={prompt}
-              onChange={(e) => setPrompt(e.target.value)}
-              placeholder="Try typing in ትግርኛ, አማርኛ, or English..."
-              className="w-full px-3 py-2.5 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-sky-500"
-            />
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <span className="text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-              Daily allowance used: {usedToday}/{dailyLimit}
-            </span>
+      {/* Horizontal Tool Switcher Bar */}
+      <div
+        role="tablist"
+        aria-label="Production studio tools"
+        className="flex items-center gap-1.5 overflow-x-auto pb-1 border-b border-slate-200 dark:border-[#1B243B]"
+      >
+        {STUDIO_TOOLS.map((tool) => {
+          const Icon = TOOL_ICONS[tool.key];
+          const active = service === tool.key;
+          return (
             <button
+              key={tool.key}
               type="button"
-              disabled={isRunning}
-              onClick={handleRun}
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-sky-600 hover:bg-sky-700 disabled:opacity-60 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+              role="tab"
+              aria-selected={active}
+              onClick={() => selectService(tool.key)}
+              className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs sm:text-sm font-medium rounded-t-lg border-b-2 transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                active
+                  ? "border-blue-500 text-blue-700 dark:text-white bg-blue-50/70 dark:bg-[#11182B]"
+                  : "border-transparent text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100/70 dark:hover:bg-[#0D1220]"
+              }`}
             >
-              {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
-              {service === "script_writer" ? "Generate Script" : "Send to Bot Preview"}
+              <Icon className={`w-4 h-4 shrink-0 ${active ? "text-blue-500 dark:text-blue-400" : ""}`} />
+              <span>{tool.shortLabel}</span>
             </button>
+          );
+        })}
+      </div>
+
+      {/* Wide 2-Column Landscape Studio Workspace */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6 items-start">
+        {/* Dominant Left/Center Stage Monitor + Storyboard Strip */}
+        <div className="xl:col-span-8 space-y-5 min-w-0">
+          {/* Master Production Monitor */}
+          <div className="bg-white dark:bg-[#0B0F1B] border border-slate-200 dark:border-[#1E2942] rounded-2xl overflow-hidden">
+            {/* Monitor Top Bar */}
+            <div className="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-[#1B243B] flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex items-center gap-2 min-w-0">
+                <span className="font-semibold text-slate-900 dark:text-white truncate">
+                  {activeToolMeta.title}
+                </span>
+                <span className="text-slate-400 dark:text-slate-600" aria-hidden="true">·</span>
+                <span className="text-slate-500 dark:text-slate-400 truncate">
+                  {LANG_LABELS[lang]}
+                </span>
+              </div>
+              <div className="flex items-center gap-2 font-mono text-[11px] text-slate-500 dark:text-slate-400 tabular-nums shrink-0">
+                <span>{format}</span>
+                <span aria-hidden="true">·</span>
+                <span>{qualityCheck.effective.toUpperCase()}</span>
+                <span aria-hidden="true">·</span>
+                <span>{genre}</span>
+              </div>
+            </div>
+
+            {/* Active Monitor Viewport */}
+            <div className="bg-[#05080F] p-3.5 sm:p-6 sm:min-h-[360px] flex items-center justify-center">
+              {scriptResult ? (
+                <div className="w-full bg-[#0C1222] border border-[#1E2942] rounded-xl p-5 sm:p-6 space-y-5 text-slate-100 max-h-[540px] overflow-y-auto">
+                  <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-3 pb-4 border-b border-[#1B243B]">
+                    <div className="space-y-1">
+                      <p className="text-xs text-blue-400 font-medium">
+                        Live Gemini Script · {scriptResult.durationSeconds}s · {format} · {genre}
+                      </p>
+                      <h2 className="text-xl font-bold text-white leading-snug">
+                        {scriptResult.title}
+                      </h2>
+                      <p className="text-sm text-slate-300 italic">{scriptResult.hook}</p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={handleCopyScript}
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-[#161F36] hover:bg-[#1E2B4A] border border-[#263455] text-slate-100 text-xs font-medium cursor-pointer shrink-0 whitespace-nowrap"
+                    >
+                      {copiedScript ? <Check className="w-3.5 h-3.5 text-blue-400" /> : <Copy className="w-3.5 h-3.5" />}
+                      {copiedScript ? "Copied" : "Copy Script"}
+                    </button>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    {scriptResult.scenes.map((scene) => (
+                      <div
+                        key={scene.number}
+                        className="p-4 rounded-xl bg-[#080C17] border border-[#1B243B] space-y-2"
+                      >
+                        <p className="text-xs font-semibold text-blue-400 font-mono tabular-nums">
+                          Scene {String(scene.number).padStart(2, "0")} · {scene.heading}
+                        </p>
+                        <p className="text-sm text-slate-100 leading-relaxed">{scene.narration}</p>
+                        <p className="text-xs text-slate-400 leading-relaxed pt-1 border-t border-[#151D33]">
+                          Visual direction: {scene.visualPrompt}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              ) : generatedImageUrl ? (
+                <div className="w-full space-y-3">
+                  <div className="flex justify-center">
+                    <img
+                      src={generatedImageUrl}
+                      alt={prompt}
+                      className="max-h-[460px] w-auto rounded-lg object-contain border border-[#1E2942]"
+                    />
+                  </div>
+                  <div className="flex items-center justify-between gap-3 pt-2 text-xs text-slate-400">
+                    <span className="truncate">Generated with {generatedImageMeta}</span>
+                    <a
+                      href={generatedImageUrl}
+                      download="global_ai_studio_image.png"
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg bg-gradient-to-r from-blue-600 to-violet-600 text-white font-medium shrink-0"
+                    >
+                      <Download className="w-3.5 h-3.5" />
+                      Download PNG
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="w-full flex flex-col items-center gap-4">
+                  <div className={`relative rounded-xl overflow-hidden bg-[#0A0F1D] border border-[#1E2942] ${monitorFrameClass}`}>
+                    <img
+                      src={monitorImage}
+                      alt={`${activeToolMeta.title} framing reference`}
+                      referrerPolicy="no-referrer"
+                      className="w-full h-full object-cover"
+                    />
+                    <div
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-gradient-to-t from-[#05080F]/85 via-transparent to-[#05080F]/35"
+                    />
+                    <div className="absolute top-3 left-3 text-[11px] font-medium text-slate-100 bg-[#070A12]/75 backdrop-blur-sm px-2.5 py-1 rounded-md border border-white/10">
+                      Reference Frame · Not AI Video
+                    </div>
+                    <div className="absolute bottom-3 right-3 text-[11px] font-mono font-semibold text-white bg-[#070A12]/75 backdrop-blur-sm px-2.5 py-1 rounded-md border border-white/10">
+                      GLOBAL AI STUDIO
+                    </div>
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* Monitor Footer Bar */}
+            <div className="px-4 sm:px-5 py-3 border-t border-slate-200 dark:border-[#1B243B] flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500 dark:text-slate-400">
+              <span>
+                {activeToolMeta.subtitle}
+              </span>
+              <span className="font-mono tabular-nums shrink-0">
+                Watermark: On
+              </span>
+            </div>
           </div>
 
-          {errorMsg && (
-            <div className="flex items-start gap-2 p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900 text-xs text-rose-800 dark:text-rose-200">
-              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-              <span>{errorMsg}</span>
-            </div>
-          )}
-
-          {statusNotice && (
-            <p className="text-xs text-emerald-700 dark:text-emerald-400">{statusNotice}</p>
-          )}
-
-          {/* History list */}
-          <div className="pt-4 border-t border-slate-200 dark:border-slate-800 space-y-3">
-            <div className="flex items-center justify-between">
+          {/* Storyboard / Session Filmstrip */}
+          <div className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl p-5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
               <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
-                User History ({history.length})
+                Session Production Timeline
               </h2>
-              <span className="text-xs text-slate-500 dark:text-slate-400">
-                Download or delete items
+              <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+                {history.length} {history.length === 1 ? "item" : "items"}
               </span>
             </div>
 
             {history.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400 py-3">
-                History is empty. Send a prompt above to create an item.
+                Completed live scripts and generated images appear here during your session. Run AI
+                Script Writer on the right to create your first multi-scene breakdown.
               </p>
             ) : (
-              <div className="divide-y divide-slate-100 dark:divide-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
                 {history.map((item) => (
-                  <div key={item.id} className="py-2.5 flex items-center justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="text-xs font-medium text-slate-800 dark:text-slate-200 truncate">
-                        #{item.id} · {item.service} · {item.format} · {item.quality}
-                      </p>
-                      <p className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                        {item.prompt}
-                      </p>
-                    </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleDownloadPreview(item)}
-                        aria-label={`Download creation ${item.id}`}
-                        className="p-2 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg cursor-pointer"
-                      >
-                        <Download className="w-3.5 h-3.5" />
-                      </button>
+                  <div
+                    key={item.id}
+                    className="group rounded-lg overflow-hidden border border-slate-200 dark:border-[#1B243B] bg-slate-50 dark:bg-[#080C17] flex flex-col"
+                  >
+                    <div className="relative aspect-video bg-[#05080F] overflow-hidden">
+                      <img
+                        src={item.thumb}
+                        alt={item.prompt}
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full object-cover opacity-80"
+                      />
                       <button
                         type="button"
                         onClick={() => handleDelete(item.id)}
-                        aria-label={`Delete creation ${item.id}`}
-                        className="p-2 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 rounded-lg cursor-pointer"
+                        aria-label={`Delete item ${item.id}`}
+                        className="absolute top-2 right-2 p-1.5 rounded-md bg-black/70 text-rose-300 hover:text-white hover:bg-rose-600/90 transition-colors cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
+                    </div>
+                    <div className="p-3 space-y-0.5">
+                      <p className="text-xs font-semibold text-slate-900 dark:text-slate-100 truncate">
+                        #{item.id} · {item.service} · {item.format}
+                      </p>
+                      <p className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                        {item.prompt}
+                      </p>
                     </div>
                   </div>
                 ))}
@@ -451,123 +581,239 @@ export function SimulatorView() {
           </div>
         </div>
 
-        {/* Telegram Phone Frame Preview */}
-        <div className="xl:col-span-6 flex justify-center">
-          <div className="w-full max-w-[420px] bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-2xl overflow-hidden">
-            {/* Telegram Header */}
-            <div className="bg-sky-700 dark:bg-slate-900 px-4 py-3 flex items-center gap-3 text-white border-b border-sky-800/40 dark:border-slate-800">
-              <img
-                src={BOT_AVATAR}
-                alt="GLOBAL AI STUDIO bot avatar"
-                referrerPolicy="no-referrer"
-                className="w-10 h-10 rounded-full object-cover shrink-0 bg-sky-900"
+        {/* Right Studio Inspector / Controls Deck */}
+        <aside className="xl:col-span-4 space-y-5 bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-2xl p-5 sm:p-6">
+          <div className="flex items-center justify-between gap-2 pb-3 border-b border-slate-100 dark:border-[#1B243B]">
+            <h2 className="text-sm font-semibold text-slate-900 dark:text-white">
+              Inspector Controls
+            </h2>
+            <span className="text-xs font-mono text-slate-500 dark:text-slate-400 tabular-nums">
+              {usedToday}/{dailyLimit} used
+            </span>
+          </div>
+
+          {/* Prompt */}
+          <div>
+            <label
+              htmlFor="sim-prompt"
+              className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+            >
+              Prompt / Topic
+            </label>
+            <textarea
+              id="sim-prompt"
+              rows={4}
+              value={prompt}
+              onChange={(e) => setPrompt(e.target.value)}
+              placeholder="Describe your scene in English, ትግርኛ, or አማርኛ..."
+              className="w-full px-3.5 py-2.5 text-sm bg-slate-50 dark:bg-[#080C17] border border-slate-200 dark:border-[#1E2942] rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-blue-500"
+            />
+          </div>
+
+          {/* Conditional Image Upload for Image-to-Video */}
+          {service === "image_to_video" && (
+            <div className="space-y-2">
+              <label
+                htmlFor="sim-photo"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-300"
+              >
+                Source Photo (JPG / PNG / WebP, max 5 MB)
+              </label>
+              <label
+                htmlFor="sim-photo"
+                className="flex items-center justify-center gap-2 px-4 py-3 text-xs font-medium rounded-lg border border-dashed border-slate-300 dark:border-[#2C3C63] bg-slate-50 dark:bg-[#080C17] text-slate-700 dark:text-slate-300 hover:border-blue-500 transition-colors cursor-pointer"
+              >
+                <Upload className="w-4 h-4 text-blue-500" />
+                <span className="truncate">{sourcePhotoName || "Choose reference image"}</span>
+              </label>
+              <input
+                id="sim-photo"
+                type="file"
+                accept="image/jpeg,image/png,image/webp"
+                onChange={(e) => handlePhotoSelect(e.target.files?.[0] ?? null)}
+                className="sr-only"
               />
-              <div className="min-w-0">
-                <p className="text-sm font-semibold truncate">GLOBAL AI STUDIO</p>
-                <p className="text-xs text-sky-100 dark:text-slate-400 truncate">
-                  bot · {WELCOME_COPY[lang].langLabel}
-                </p>
-              </div>
-            </div>
-
-            {/* Chat canvas */}
-            <div className="p-4 space-y-4">
-              {/* Welcome bubble */}
-              <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2 text-sm">
-                <p className="font-semibold text-slate-900 dark:text-white leading-snug">
-                  {WELCOME_COPY[lang].title}
-                </p>
-                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                  {WELCOME_COPY[lang].body}
-                </p>
-                <div className="pt-2 grid grid-cols-2 gap-1.5 text-[11px] font-medium">
-                  <button
-                    type="button"
-                    onClick={() => setService("text_to_video")}
-                    className="py-1.5 px-2 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-sky-100 dark:hover:bg-sky-950/60 cursor-pointer truncate"
-                  >
-                    Text-to-Video
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setService("image_to_video")}
-                    className="py-1.5 px-2 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-sky-100 dark:hover:bg-sky-950/60 cursor-pointer truncate"
-                  >
-                    Image-to-Video
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setService("script_writer")}
-                    className="py-1.5 px-2 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-sky-100 dark:hover:bg-sky-950/60 cursor-pointer truncate"
-                  >
-                    AI Script Writer
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setService("voice_gen")}
-                    className="py-1.5 px-2 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 hover:bg-sky-100 dark:hover:bg-sky-950/60 cursor-pointer truncate"
-                  >
-                    AI Voice ({voice})
-                  </button>
-                </div>
-              </div>
-
-              {/* Live Script Result or Watermarked Video Preview */}
-              {scriptResult ? (
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3 text-xs">
-                  <div>
-                    <p className="font-semibold text-slate-900 dark:text-white text-sm">
-                      {scriptResult.title}
-                    </p>
-                    <p className="text-slate-500 dark:text-slate-400 mt-0.5">
-                      {scriptResult.durationSeconds}s · {format} · {genre}
-                    </p>
-                  </div>
-                  <p className="text-slate-700 dark:text-slate-300 italic">{scriptResult.hook}</p>
-                  <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                    {scriptResult.scenes.map((scene) => (
-                      <div key={scene.number} className="space-y-0.5">
-                        <p className="font-semibold text-sky-700 dark:text-sky-400">
-                          Scene {scene.number}: {scene.heading}
-                        </p>
-                        <p className="text-slate-800 dark:text-slate-200">{scene.narration}</p>
-                        <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                          Visual: {scene.visualPrompt}
-                        </p>
-                      </div>
-                    ))}
-                  </div>
-                </div>
-              ) : (
-                <div className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 space-y-2.5">
-                  <div className="flex justify-center">
-                    <div className={`relative w-full ${aspectClass} rounded-lg overflow-hidden bg-slate-900`}>
-                      <img
-                        src={SCENE_PREVIEW}
-                        alt="Sample watermarked video preview frame"
-                        referrerPolicy="no-referrer"
-                        className="w-full h-full object-cover"
-                      />
-                      <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-transparent to-black/30" />
-                      <span className="absolute top-2 left-2 text-[10px] font-medium text-white bg-black/45 px-1.5 py-0.5 rounded">
-                        {genre} · {format}
-                      </span>
-                      <span className="absolute bottom-2 right-2 text-[10px] font-mono font-semibold text-white bg-black/60 px-1.5 py-0.5 rounded">
-                        GLOBAL AI STUDIO
-                      </span>
-                    </div>
-                  </div>
-                  <p className="text-xs text-slate-700 dark:text-slate-300 leading-relaxed">
-                    {previewPrompt}
-                  </p>
-                  <p className="text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
-                    Quality: {qualityCheck.effective} · Voice: {voiceInfo.voiceId} · Watermark: On
-                  </p>
-                </div>
+              {sourcePhotoName && (
+                <button
+                  type="button"
+                  onClick={() => handlePhotoSelect(null)}
+                  className="inline-flex items-center gap-1 text-xs text-rose-600 dark:text-rose-400 hover:underline cursor-pointer"
+                >
+                  <X className="w-3 h-3" />
+                  Remove photo
+                </button>
               )}
             </div>
+          )}
+
+          {/* Aspect Ratio Segmented Buttons */}
+          <div>
+            <p className="text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5">
+              Aspect Ratio
+            </p>
+            <div className="grid grid-cols-3 gap-1.5 p-1 bg-slate-100 dark:bg-[#080C17] border border-slate-200 dark:border-[#1B243B] rounded-lg">
+              {(["16:9", "9:16", "1:1"] as const).map((ratio) => (
+                <button
+                  key={ratio}
+                  type="button"
+                  onClick={() => setFormat(ratio)}
+                  className={`py-2 text-xs font-mono font-medium rounded-md transition-colors cursor-pointer ${
+                    format === ratio
+                      ? "bg-white dark:bg-[#19233D] text-blue-700 dark:text-white border border-slate-200 dark:border-blue-500/40"
+                      : "text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                  }`}
+                >
+                  {ratio}
+                </button>
+              ))}
+            </div>
           </div>
-        </div>
+
+          {/* Language + Auto-detect */}
+          <div className="space-y-2.5">
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label
+                  htmlFor="sim-lang"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+                >
+                  Language
+                </label>
+                <select
+                  id="sim-lang"
+                  value={lang}
+                  onChange={(e) => setLang(e.target.value as LangCode)}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#080C17] border border-slate-200 dark:border-[#1E2942] rounded-lg text-slate-900 dark:text-slate-100"
+                >
+                  <option value="en">English</option>
+                  <option value="ti">ትግርኛ</option>
+                  <option value="am">አማርኛ</option>
+                </select>
+              </div>
+
+              <div>
+                <label
+                  htmlFor="sim-genre"
+                  className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+                >
+                  Genre
+                </label>
+                <select
+                  id="sim-genre"
+                  value={genre}
+                  onChange={(e) => setGenre(e.target.value)}
+                  className="w-full px-3 py-2 text-sm bg-slate-50 dark:bg-[#080C17] border border-slate-200 dark:border-[#1E2942] rounded-lg text-slate-900 dark:text-slate-100"
+                >
+                  {["Cinematic", "Documentary", "Education", "Music", "News", "Story", "Business"].map((g) => (
+                    <option key={g} value={g}>{g}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            <label className="inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-300 cursor-pointer">
+              <input
+                type="checkbox"
+                checked={autoDetect}
+                onChange={(e) => setAutoDetect(e.target.checked)}
+                className="rounded border-slate-300 dark:border-[#2C3C63] accent-blue-600"
+              />
+              Auto-detect language from prompt
+            </label>
+          </div>
+
+          {/* Quality, Voice & Plan */}
+          <div className="grid grid-cols-3 gap-2.5">
+            <div>
+              <label
+                htmlFor="sim-quality"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+              >
+                Quality
+              </label>
+              <select
+                id="sim-quality"
+                value={quality}
+                onChange={(e) => setQuality(e.target.value as VideoQuality)}
+                className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-[#080C17] border border-slate-200 dark:border-[#1E2942] rounded-lg text-slate-900 dark:text-slate-100"
+              >
+                <option value="480p">480p</option>
+                <option value="720p">720p</option>
+                <option value="1080p">1080p</option>
+                <option value="4k">4K</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="sim-voice"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+              >
+                Voice
+              </label>
+              <select
+                id="sim-voice"
+                value={voice}
+                onChange={(e) => setVoice(e.target.value as VoiceGender)}
+                className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-[#080C17] border border-slate-200 dark:border-[#1E2942] rounded-lg text-slate-900 dark:text-slate-100"
+              >
+                <option value="female">Female</option>
+                <option value="male">Male</option>
+              </select>
+            </div>
+
+            <div>
+              <label
+                htmlFor="sim-plan"
+                className="block text-xs font-medium text-slate-600 dark:text-slate-300 mb-1.5"
+              >
+                Plan
+              </label>
+              <select
+                id="sim-plan"
+                value={plan}
+                onChange={(e) => setPlan(e.target.value as PlanKey)}
+                className="w-full px-2.5 py-2 text-xs bg-slate-50 dark:bg-[#080C17] border border-slate-200 dark:border-[#1E2942] rounded-lg text-slate-900 dark:text-slate-100"
+              >
+                <option value="free">Free</option>
+                <option value="creator">Creator</option>
+                <option value="pro">Pro</option>
+              </select>
+            </div>
+          </div>
+
+          {(qualityCheck.notice || voiceInfo.disclosure) && (
+            <div className="space-y-1.5 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/50 text-xs text-amber-900 dark:text-amber-200">
+              {qualityCheck.notice && <p>{qualityCheck.notice}</p>}
+              {voiceInfo.disclosure && <p>{voiceInfo.disclosure}</p>}
+            </div>
+          )}
+
+          {/* Primary Action Button */}
+          <button
+            type="button"
+            disabled={isRunning}
+            onClick={handleRun}
+            className="w-full inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-gradient-to-r from-blue-600 to-violet-600 hover:from-blue-500 hover:to-violet-500 disabled:opacity-60 rounded-lg transition-colors cursor-pointer"
+          >
+            {isRunning ? <Loader2 className="w-4 h-4 animate-spin" /> : <Send className="w-4 h-4" />}
+            {ctaLabel}
+          </button>
+
+          {errorMsg && (
+            <div
+              role="alert"
+              className="flex items-start gap-2.5 p-3.5 rounded-lg bg-rose-50 dark:bg-rose-950/35 border border-rose-200 dark:border-rose-900/60 text-xs text-rose-800 dark:text-rose-200 leading-relaxed"
+            >
+              <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+              <span>{errorMsg}</span>
+            </div>
+          )}
+
+          {statusNotice && (
+            <p className="text-xs text-blue-700 dark:text-blue-400">{statusNotice}</p>
+          )}
+        </aside>
       </div>
     </div>
   );

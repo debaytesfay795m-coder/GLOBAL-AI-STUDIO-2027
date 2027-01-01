@@ -132,7 +132,7 @@ export function SetupGuideView() {
       {/* Progress bar */}
       <div className="h-2 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
         <div
-          className="h-full bg-sky-600 transition-transform duration-300 origin-left"
+          className="h-full bg-gradient-to-r from-blue-600 to-violet-600 transition-transform duration-300 origin-left"
           style={{ transform: `scaleX(${progress / 100})` }}
         />
       </div>
@@ -143,7 +143,7 @@ export function SetupGuideView() {
           return (
             <article
               key={step.id}
-              className="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 sm:p-6 space-y-4"
+              className="bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl p-5 sm:p-6 space-y-4"
             >
               <div className="flex items-start justify-between gap-4">
                 <button
@@ -154,7 +154,7 @@ export function SetupGuideView() {
                   {isDone ? (
                     <CheckCircle2 className="w-5 h-5 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   ) : (
-                    <Circle className="w-5 h-5 text-slate-400 group-hover:text-sky-600 dark:group-hover:text-sky-400 shrink-0 mt-0.5" />
+                    <Circle className="w-5 h-5 text-slate-400 group-hover:text-blue-600 dark:group-hover:text-blue-400 shrink-0 mt-0.5" />
                   )}
                   <div>
                     <h2
@@ -186,7 +186,7 @@ export function SetupGuideView() {
 
               {step.command && (
                 <div className="sm:pl-8">
-                  <pre className="bg-slate-950 text-slate-100 rounded-lg p-4 text-xs font-mono overflow-x-auto leading-6">
+                  <pre className="bg-[#060910] border border-[#1B243B] text-slate-100 rounded-lg p-4 text-xs font-mono overflow-x-auto leading-6">
                     <code>{step.command}</code>
                   </pre>
                 </div>

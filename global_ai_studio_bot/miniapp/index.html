@@ -1,288 +1,546 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <meta
-      name="viewport"
-      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
-    />
-    <title>GLOBAL AI STUDIO — Mini App</title>
-    <script src="https://telegram.org/js/telegram-web-app.js" defer></script>
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Noto+Sans+Ethiopic:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
-      rel="stylesheet"
-    />
-    <link rel="stylesheet" href="./styles.css" />
-  </head>
-  <body>
-    <div class="app-shell">
-      <!-- Header -->
-      <header class="top-bar">
-        <div class="brand-wrap">
-          <div class="brand-title">GLOBAL AI STUDIO</div>
-          <div class="brand-sub" id="quota-label">Telegram Mini App</div>
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <title>GLOBAL AI STUDIO 2027 — Telegram AI Film Studio</title>
+  <meta name="description" content="Professional Telegram AI Film Studio: 8 cinematic genres, screenplay development, scene editor, voice narration, subtitles, and watermarked MP4 export." />
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <!-- Navigation Rail (Desktop Left Sidebar / Mobile Bottom Nav) -->
+    <aside class="nav-rail" aria-label="Studio Navigation">
+      <div class="nav-brand">
+        <div class="logo-mark" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28" fill="none">
+            <rect width="36" height="36" rx="9" fill="url(#gLogo)" />
+            <path d="M12 11.5L25 18L12 24.5V11.5Z" fill="#fff" />
+            <defs>
+              <linearGradient id="gLogo" x1="0" y1="0" x2="36" y2="36">
+                <stop stop-color="#2563EB" />
+                <stop offset="1" stop-color="#7C3AED" />
+              </linearGradient>
+            </defs>
+          </svg>
         </div>
-        <button type="button" class="lang-chip" id="quick-lang-btn" aria-label="Open language settings">
-          ትግ · EN · አማ
+        <div class="brand-text">
+          <div class="brand-title">GLOBAL AI STUDIO</div>
+          <div class="brand-sub">2027 Film Edition</div>
+        </div>
+      </div>
+
+      <nav class="nav-links" id="navLinks">
+        <button class="nav-item active" data-tab="home" type="button">
+          <span class="nav-ico" aria-hidden="true">◈</span>
+          <span class="nav-label" data-i18n="nav_home">Dashboard</span>
         </button>
+        <button class="nav-item" data-tab="film" type="button">
+          <span class="nav-ico" aria-hidden="true">🎬</span>
+          <span class="nav-label" data-i18n="nav_film">Film Studio</span>
+        </button>
+        <button class="nav-item" data-tab="image" type="button">
+          <span class="nav-ico" aria-hidden="true">🖼</span>
+          <span class="nav-label" data-i18n="nav_image">Image Studio</span>
+        </button>
+        <button class="nav-item" data-tab="script" type="button">
+          <span class="nav-ico" aria-hidden="true">✍</span>
+          <span class="nav-label" data-i18n="nav_script">Script Writer</span>
+        </button>
+        <button class="nav-item" data-tab="video" type="button">
+          <span class="nav-ico" aria-hidden="true">▶</span>
+          <span class="nav-label" data-i18n="nav_video">Text-to-Video</span>
+        </button>
+        <button class="nav-item" data-tab="imgvideo" type="button">
+          <span class="nav-ico" aria-hidden="true">⇄</span>
+          <span class="nav-label" data-i18n="nav_imgvideo">Img-to-Video</span>
+        </button>
+        <button class="nav-item" data-tab="voice" type="button">
+          <span class="nav-ico" aria-hidden="true">♫</span>
+          <span class="nav-label" data-i18n="nav_voice">Voice Studio</span>
+        </button>
+        <button class="nav-item" data-tab="projects" type="button">
+          <span class="nav-ico" aria-hidden="true">▤</span>
+          <span class="nav-label" data-i18n="nav_projects">Projects</span>
+        </button>
+        <button class="nav-item" data-tab="settings" type="button">
+          <span class="nav-ico" aria-hidden="true">⚙</span>
+          <span class="nav-label" data-i18n="nav_settings">Settings</span>
+        </button>
+      </nav>
+
+      <div class="rail-footer">
+        <div class="credit-box">
+          <div class="credit-label" data-i18n="daily_credits">Daily Credits</div>
+          <div id="railCreditText" class="credit-value">—</div>
+        </div>
+        <div class="rail-lang">
+          <select id="quickLangSelect" aria-label="Language">
+            <option value="en">English</option>
+            <option value="ti">ትግርኛ</option>
+            <option value="am">አማርኛ</option>
+          </select>
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="workspace">
+      <header class="topbar">
+        <div class="topbar-left">
+          <div class="mobile-brand">
+            <span class="mobile-dot" aria-hidden="true"></span>
+            <strong>GLOBAL AI STUDIO 2027</strong>
+          </div>
+          <h1 id="pageTitle" class="page-title" data-i18n="title_home">Production Dashboard</h1>
+        </div>
+        <div class="topbar-right">
+          <span id="authBadge" class="status-chip">Connecting…</span>
+          <span id="creditBadge" class="status-chip chip-accent">Credits: —</span>
+        </div>
       </header>
 
-      <!-- Quick Service Switcher (large thumb-friendly buttons at top too) -->
-      <div class="quick-actions" role="region" aria-label="Quick studio tools">
-        <button type="button" class="quick-btn active" data-target="text-video" id="quick-text-video" data-i18n="tv_title">
-          Text-to-Video
-        </button>
-        <button type="button" class="quick-btn" data-target="image-video" id="quick-image-video" data-i18n="iv_title">
-          Image-to-Video
-        </button>
-      </div>
+      <div id="globalBanner" class="banner hidden" role="status"></div>
 
-      <!-- Honest Backend Status Banner -->
-      <div class="status-banner" id="backend-banner" role="status" aria-live="polite">
-        Loading backend capabilities...
-      </div>
-
-      <!-- Auth Notice when opened outside Telegram -->
-      <div class="warn-banner hidden" id="telegram-warning" role="alert">
-        Opened in browser preview mode. To connect your account and run backend features, open this Mini App inside <strong>@GlobalAIStudio2027Bot</strong> on Telegram.
-      </div>
-
-      <!-- Main Panels -->
-      <main class="content">
-        <!-- Text-to-Video -->
-        <section class="panel active" id="panel-text-video" data-tab="text-video" role="tabpanel" aria-labelledby="tab-text-video">
-          <div class="panel-head">
-            <h1 data-i18n="tv_title">Text-to-Video</h1>
-            <p class="panel-desc" id="tv-mode-note">
-              Creates a watermarked MP4 storyboard preview via FFmpeg (demo mode) unless a paid video API is connected on Railway.
-            </p>
-          </div>
-          <form class="card" id="form-text-video" novalidate>
-            <label for="tv-prompt" data-i18n="prompt_label">Scene Description</label>
-            <textarea
-              id="tv-prompt"
-              rows="4"
-              maxlength="800"
-              placeholder="Golden hour view over green mountain highlands..."
-            ></textarea>
-
-            <div class="meta-row" id="tv-meta-row">9:16 · 480p · Cinematic</div>
-
-            <button type="submit" class="primary-btn" id="btn-text-video" data-i18n="tv_cta">
-              Generate Preview Video
-            </button>
-          </form>
-          <div class="result-box hidden" id="res-text-video" role="status" aria-live="polite"></div>
-        </section>
-
-        <!-- Image-to-Video -->
-        <section class="panel" id="panel-image-video" data-tab="image-video" role="tabpanel" aria-labelledby="tab-image-video">
-          <div class="panel-head">
-            <h1 data-i18n="iv_title">Image-to-Video</h1>
-            <p class="panel-desc" id="iv-mode-note">
-              Upload a photo (JPG/PNG/WebP, max 5 MB) to create a watermarked MP4 zoom preview via FFmpeg (demo mode).
-            </p>
-          </div>
-          <form class="card" id="form-image-video" novalidate>
-            <label for="iv-file" data-i18n="photo_label">Choose Photo (max 5 MB)</label>
-            <input type="file" id="iv-file" accept="image/jpeg,image/png,image/webp" />
-            <div class="file-meta hidden" id="iv-file-meta"></div>
-            <img id="iv-preview" class="upload-preview hidden" alt="Selected source photo" />
-
-            <label for="iv-prompt" data-i18n="caption_label">Motion / Scene Note</label>
-            <textarea
-              id="iv-prompt"
-              rows="3"
-              maxlength="800"
-              placeholder="Slow cinematic zoom across the scene..."
-            ></textarea>
-
-            <button type="submit" class="primary-btn" id="btn-image-video" data-i18n="iv_cta">
-              Animate Preview Video
-            </button>
-          </form>
-          <div class="result-box hidden" id="res-image-video" role="status" aria-live="polite"></div>
-        </section>
-
-        <!-- Script Writer -->
-        <section class="panel" id="panel-script" data-tab="script" role="tabpanel" aria-labelledby="tab-script">
-          <div class="panel-head">
-            <h1 data-i18n="sc_title">AI Script Writer</h1>
-            <p class="panel-desc" id="sc-mode-note">
-              Writes a 3-scene video script using Gemini when GEMINI_API_KEY is configured on Railway.
-            </p>
-          </div>
-          <form class="card" id="form-script" novalidate>
-            <label for="sc-prompt" data-i18n="topic_label">Video Topic or Idea</label>
-            <textarea
-              id="sc-prompt"
-              rows="4"
-              maxlength="800"
-              placeholder="Write a 20-second documentary intro about Ethiopian coffee..."
-            ></textarea>
-
-            <button type="submit" class="primary-btn" id="btn-script" data-i18n="sc_cta">
-              Write Script
-            </button>
-          </form>
-          <div class="result-box hidden" id="res-script" role="status" aria-live="polite"></div>
-        </section>
-
-        <!-- Voice Generator -->
-        <section class="panel" id="panel-voice" data-tab="voice" role="tabpanel" aria-labelledby="tab-voice">
-          <div class="panel-head">
-            <h1 data-i18n="vo_title">AI Voice Generator</h1>
-            <p class="panel-desc" data-i18n="vo_desc">
-              Real MP3 speech via edge-tts for English &amp; Amharic (Male/Female). Tigrinya currently falls back to Amharic voice with a notice.
-            </p>
-          </div>
-          <form class="card" id="form-voice" novalidate>
-            <label for="vo-text" data-i18n="voice_text_label">Text to Speak (max 600 chars)</label>
-            <textarea
-              id="vo-text"
-              rows="4"
-              maxlength="600"
-              placeholder="Welcome to GLOBAL AI STUDIO..."
-            ></textarea>
-
-            <label for="vo-gender" data-i18n="voice_gender_label">Voice Gender</label>
-            <select id="vo-gender">
-              <option value="female">Female</option>
-              <option value="male">Male</option>
-            </select>
-
-            <button type="submit" class="primary-btn" id="btn-voice" data-i18n="vo_cta">
-              Generate Voice MP3
-            </button>
-          </form>
-          <div class="result-box hidden" id="res-voice" role="status" aria-live="polite"></div>
-        </section>
-
-        <!-- AI Movie Maker -->
-        <section class="panel" id="panel-movie" data-tab="movie" role="tabpanel" aria-labelledby="tab-movie">
-          <div class="panel-head">
-            <h1 data-i18n="mv_title">AI Movie Maker</h1>
-            <p class="panel-desc" data-i18n="mv_desc">
-              Combines a 3-scene script, voice narration, and watermarked storyboard MP4 preview in one run.
-            </p>
-          </div>
-          <form class="card" id="form-movie" novalidate>
-            <label for="mv-idea" data-i18n="story_label">Story Idea</label>
-            <textarea
-              id="mv-idea"
-              rows="4"
-              maxlength="800"
-              placeholder="A young photographer discovers sunrise above the mountain plateaus..."
-            ></textarea>
-
-            <button type="submit" class="primary-btn" id="btn-movie" data-i18n="mv_cta">
-              Create Mini Movie Preview
-            </button>
-          </form>
-          <div class="result-box hidden" id="res-movie" role="status" aria-live="polite"></div>
-        </section>
-
-        <!-- Language & Studio Settings -->
-        <section class="panel" id="panel-settings" data-tab="settings" role="tabpanel" aria-labelledby="tab-settings">
-          <div class="panel-head">
-            <h1 data-i18n="st_title">Language Settings</h1>
-            <p class="panel-desc" data-i18n="st_desc">
-              Your choices sync directly with @GlobalAIStudio2027Bot on Railway.
-            </p>
-          </div>
-          <form class="card" id="form-settings" novalidate>
-            <label for="set-lang" data-i18n="lang_label">Language</label>
-            <select id="set-lang">
-              <option value="en" selected>English</option>
-              <option value="ti">ትግርኛ (Tigrinya)</option>
-              <option value="am">አማርኛ (Amharic)</option>
-            </select>
-
-            <div class="two-col">
-              <div>
-                <label for="set-format" data-i18n="format_label">Format</label>
-                <select id="set-format">
-                  <option value="9:16">9:16 Vertical</option>
-                  <option value="16:9">16:9 Landscape</option>
-                  <option value="1:1">1:1 Square</option>
-                </select>
-              </div>
-              <div>
-                <label for="set-quality" data-i18n="quality_label">Quality</label>
-                <select id="set-quality">
-                  <option value="480p">480p (Fast)</option>
-                  <option value="720p">720p (HD)</option>
-                  <option value="1080p">1080p (Pro)</option>
-                  <option value="4k">4K (Future)</option>
-                </select>
+      <main class="panels">
+        <!-- DASHBOARD -->
+        <section id="panel-home" class="panel active">
+          <div class="hero-card">
+            <div class="hero-copy">
+              <div class="eyebrow">GLOBAL AI STUDIO 2027</div>
+              <h2 data-i18n="hero_heading">Produce Complete Cinematic Films from Telegram</h2>
+              <p data-i18n="hero_sub">
+                Develop structured screenplays, edit scenes with character consistency across 8 film genres, add neural voice narration and SRT subtitles, and export watermarked MP4 reels.
+              </p>
+              <div class="hero-actions">
+                <button class="btn-primary" type="button" data-goto="film" data-i18n="cta_start_film">Open Film Studio</button>
+                <button class="btn-secondary" type="button" data-goto="projects" data-i18n="cta_projects">Saved Projects</button>
               </div>
             </div>
+            <div class="hero-stats">
+              <div class="stat-tile">
+                <div class="stat-label" data-i18n="stat_genres">Film Genres</div>
+                <div class="stat-num">8</div>
+              </div>
+              <div class="stat-tile">
+                <div class="stat-label" data-i18n="stat_projects">Saved Projects</div>
+                <div id="dashProjectsCount" class="stat-num">0</div>
+              </div>
+              <div class="stat-tile">
+                <div class="stat-label" data-i18n="stat_creations">Total Creations</div>
+                <div id="dashCreationsCount" class="stat-num">0</div>
+              </div>
+            </div>
+          </div>
 
-            <div class="two-col">
+          <div class="section-head">
+            <h3 data-i18n="sec_tools">Production Tools</h3>
+          </div>
+          <div class="tool-grid">
+            <button class="tool-card" type="button" data-goto="film">
+              <div class="tool-icon">🎬</div>
+              <div class="tool-name" data-i18n="nav_film">Film Studio</div>
+              <p data-i18n="desc_film">Story to screenplay, scene editor, subtitles &amp; MP4 export.</p>
+            </button>
+            <button class="tool-card" type="button" data-goto="image">
+              <div class="tool-icon">🖼</div>
+              <div class="tool-name" data-i18n="nav_image">Image Studio</div>
+              <p data-i18n="desc_image">Cinematic stills across 8 film styles with character consistency.</p>
+            </button>
+            <button class="tool-card" type="button" data-goto="script">
+              <div class="tool-icon">✍</div>
+              <div class="tool-name" data-i18n="nav_script">Script Writer</div>
+              <p data-i18n="desc_script">Tigrinya, Amharic &amp; English scripts with camera direction.</p>
+            </button>
+            <button class="tool-card" type="button" data-goto="video">
+              <div class="tool-icon">▶</div>
+              <div class="tool-name" data-i18n="nav_video">Text-to-Video</div>
+              <p data-i18n="desc_video">Create videos via configured API or watermarked storyboard.</p>
+            </button>
+            <button class="tool-card" type="button" data-goto="imgvideo">
+              <div class="tool-icon">⇄</div>
+              <div class="tool-name" data-i18n="nav_imgvideo">Img-to-Video</div>
+              <p data-i18n="desc_imgvideo">Animate uploaded JPG, PNG, or WebP frames with motion.</p>
+            </button>
+            <button class="tool-card" type="button" data-goto="voice">
+              <div class="tool-icon">♫</div>
+              <div class="tool-name" data-i18n="nav_voice">Voice Studio</div>
+              <p data-i18n="desc_voice">Male &amp; female neural narration (English &amp; Amharic native).</p>
+            </button>
+          </div>
+
+          <div class="section-head">
+            <h3 data-i18n="sec_genres">8 Cinematic Film Genres</h3>
+            <span class="muted-note" data-i18n="genres_hint">Tap any style to set it in Film &amp; Image Studio</span>
+          </div>
+          <div id="dashGenreGrid" class="genre-grid"></div>
+
+          <div class="section-head">
+            <h3 data-i18n="sec_engines">Connected Engine Status</h3>
+          </div>
+          <div id="statusGrid" class="status-grid"></div>
+        </section>
+
+        <!-- FILM STUDIO & SCENE EDITOR -->
+        <section id="panel-film" class="panel">
+          <div class="studio-split">
+            <div class="card">
+              <div class="card-head">
+                <h2 data-i18n="film_setup">Film Production Setup</h2>
+                <div class="inline-actions">
+                  <button id="btnNewProject" class="btn-ghost" type="button" data-i18n="btn_new">+ New</button>
+                  <button id="btnSaveProject" class="btn-secondary" type="button" data-i18n="btn_save">Save Project</button>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="filmTitle" data-i18n="lbl_title">Project Title</label>
+                <input id="filmTitle" type="text" maxlength="100" placeholder="e.g., Dawn Over the Highlands" />
+              </div>
+
+              <div class="form-row">
+                <label for="filmIdea" data-i18n="lbl_story_idea">Story Idea / Premise</label>
+                <textarea id="filmIdea" rows="3" maxlength="1200" placeholder="Describe your story, setting, conflict, and ending (Tigrinya, Amharic, or English)..."></textarea>
+              </div>
+
+              <div class="grid-3">
+                <div class="form-row">
+                  <label for="filmGenre" data-i18n="lbl_genre">Film Genre</label>
+                  <select id="filmGenre"></select>
+                </div>
+                <div class="form-row">
+                  <label for="filmFormat" data-i18n="lbl_format">Aspect Ratio</label>
+                  <select id="filmFormat">
+                    <option value="16:9">16:9 (Cinema)</option>
+                    <option value="9:16">9:16 (Vertical)</option>
+                    <option value="1:1">1:1 (Square)</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label for="filmVoice" data-i18n="lbl_voice">Voice</label>
+                  <select id="filmVoice">
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                  </select>
+                </div>
+              </div>
+
+              <div class="form-row">
+                <label for="filmCharacters" data-i18n="lbl_characters">Character &amp; Visual Continuity Sheet</label>
+                <textarea id="filmCharacters" rows="2" maxlength="1200" placeholder="e.g., Selam — determined young engineer wearing a cobalt jacket, warm lantern-lit stone city..."></textarea>
+              </div>
+
+              <div class="toggle-row">
+                <label class="switch-label">
+                  <input id="filmSubtitles" type="checkbox" checked />
+                  <span data-i18n="lbl_subtitles">Include Subtitles (SRT)</span>
+                </label>
+                <label class="switch-label">
+                  <input id="filmBgAudio" type="checkbox" />
+                  <span data-i18n="lbl_bg_audio">Ambient Background Audio</span>
+                </label>
+              </div>
+
+              <div id="filmGenreNote" class="honest-note"></div>
+
+              <div class="btn-group">
+                <button id="btnDevelopScreenplay" class="btn-primary" type="button" data-i18n="btn_develop">Develop Screenplay (AI)</button>
+                <button id="btnAssembleFilm" class="btn-accent" type="button" data-i18n="btn_assemble">Assemble &amp; Preview MP4</button>
+              </div>
+              <div id="filmProgress" class="progress-bar hidden"><div class="progress-fill"></div></div>
+              <div id="filmNotice" class="notice hidden"></div>
+            </div>
+
+            <!-- Video Preview & Export Column -->
+            <div class="card">
+              <div class="card-head">
+                <h2 data-i18n="preview_export">Video Preview &amp; Export</h2>
+                <span class="watermark-tag">GLOBAL AI STUDIO 2027</span>
+              </div>
+              <div id="filmPreviewBox" class="preview-box empty-preview">
+                <div class="empty-msg">
+                  <div class="empty-ico">🎬</div>
+                  <p data-i18n="preview_placeholder">Assemble your scenes to preview the watermarked MP4 here.</p>
+                </div>
+              </div>
+              <div class="export-grid">
+                <a id="filmDownloadMp4" class="btn-secondary disabled-link" download="film.mp4" data-i18n="exp_mp4">Download MP4</a>
+                <button id="btnExportSrt" class="btn-ghost" type="button" data-i18n="exp_srt">Export .SRT</button>
+                <button id="btnExportTxt" class="btn-ghost" type="button" data-i18n="exp_txt">Screenplay .TXT</button>
+                <button id="btnExportJson" class="btn-ghost" type="button" data-i18n="exp_json">Project .JSON</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Scene Editor -->
+          <div class="card scene-editor-card">
+            <div class="card-head">
               <div>
-                <label for="set-voice" data-i18n="voice_gender_label">Voice Gender</label>
-                <select id="set-voice">
+                <h2 data-i18n="scene_editor">Scene Editor</h2>
+                <span id="sceneSummary" class="muted-note">0 scenes</span>
+              </div>
+              <button id="btnAddScene" class="btn-secondary" type="button" data-i18n="btn_add_scene">+ Add Scene</button>
+            </div>
+            <div id="sceneList" class="scene-list"></div>
+          </div>
+        </section>
+
+        <!-- AI IMAGE STUDIO -->
+        <section id="panel-image" class="panel">
+          <div class="studio-split">
+            <div class="card">
+              <h2 data-i18n="nav_image">AI Image Studio</h2>
+              <p class="honest-note" id="imageConfigNote">Checking image provider configuration…</p>
+              <div class="form-row">
+                <label for="imgGenre" data-i18n="lbl_genre">Film Genre Style</label>
+                <select id="imgGenre"></select>
+              </div>
+              <div class="form-row">
+                <label for="imgPrompt" data-i18n="lbl_prompt">Scene Description</label>
+                <textarea id="imgPrompt" rows="4" maxlength="800" placeholder="Describe the cinematic shot, subject, environment, and action..."></textarea>
+              </div>
+              <div class="form-row">
+                <label for="imgCharacters" data-i18n="lbl_characters">Consistent Character Notes (Optional)</label>
+                <input id="imgCharacters" type="text" maxlength="400" placeholder="Recurring outfit, age, hair, props..." />
+              </div>
+              <div class="form-row">
+                <label for="imgRatio" data-i18n="lbl_format">Aspect Ratio</label>
+                <select id="imgRatio">
+                  <option value="16:9">16:9 (Widescreen Cinema)</option>
+                  <option value="1:1">1:1 (Square)</option>
+                  <option value="9:16">9:16 (Vertical)</option>
+                  <option value="4:3">4:3 (Classic Film)</option>
+                  <option value="3:4">3:4 (Portrait)</option>
+                </select>
+              </div>
+              <button id="btnImage" class="btn-primary" type="button" data-i18n="btn_gen_image">Generate Film Image</button>
+              <div id="imageProgress" class="progress-bar hidden"><div class="progress-fill"></div></div>
+              <div id="imageNotice" class="notice hidden"></div>
+            </div>
+            <div class="card">
+              <h3 data-i18n="lbl_result">Output Preview</h3>
+              <div id="imageResult" class="preview-box empty-preview">
+                <p class="muted-note" data-i18n="image_placeholder">Generated cinema stills will appear here.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- SCRIPT WRITER -->
+        <section id="panel-script" class="panel">
+          <div class="studio-split">
+            <div class="card">
+              <h2 data-i18n="nav_script">AI Script Writer</h2>
+              <p class="honest-note" id="scriptConfigNote">Checking Gemini Script Writer status…</p>
+              <div class="form-row">
+                <label for="scriptGenre" data-i18n="lbl_genre">Film Genre</label>
+                <select id="scriptGenre"></select>
+              </div>
+              <div class="form-row">
+                <label for="scriptPrompt" data-i18n="lbl_topic">Topic or Story Idea</label>
+                <textarea id="scriptPrompt" rows="5" maxlength="800" placeholder="Tigrinya, Amharic, or English topic…"></textarea>
+              </div>
+              <div class="btn-group">
+                <button id="btnScript" class="btn-primary" type="button" data-i18n="btn_gen_script">Write Script</button>
+                <button id="btnScriptToFilm" class="btn-secondary" type="button" data-i18n="btn_send_film">Open in Film Studio</button>
+              </div>
+              <div id="scriptProgress" class="progress-bar hidden"><div class="progress-fill"></div></div>
+              <div id="scriptNotice" class="notice hidden"></div>
+            </div>
+            <div class="card">
+              <div class="card-head">
+                <h3 data-i18n="lbl_result">Screenplay Output</h3>
+                <button id="btnCopyScript" class="btn-ghost" type="button">Copy</button>
+              </div>
+              <pre id="scriptResult" class="output-text">Your generated script will appear here.</pre>
+            </div>
+          </div>
+        </section>
+
+        <!-- TEXT-TO-VIDEO -->
+        <section id="panel-video" class="panel">
+          <div class="studio-split">
+            <div class="card">
+              <h2 data-i18n="nav_video">Text-to-Video</h2>
+              <p class="honest-note" id="videoModeNote">Checking video provider status…</p>
+              <div class="form-row">
+                <label for="videoGenre" data-i18n="lbl_genre">Film Genre</label>
+                <select id="videoGenre"></select>
+              </div>
+              <div class="form-row">
+                <label for="videoPrompt" data-i18n="lbl_scene_desc">Scene Description</label>
+                <textarea id="videoPrompt" rows="4" maxlength="800" placeholder="Describe camera motion, setting, lighting, and subject..."></textarea>
+              </div>
+              <button id="btnVideo" class="btn-primary" type="button" data-i18n="btn_gen_video">Generate Video</button>
+              <div id="videoProgress" class="progress-bar hidden"><div class="progress-fill"></div></div>
+              <div id="videoNotice" class="notice hidden"></div>
+            </div>
+            <div class="card">
+              <h3 data-i18n="lbl_result">Video Preview</h3>
+              <div id="videoResult" class="preview-box empty-preview">
+                <p class="muted-note">Rendered MP4 video will appear here.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- IMAGE-TO-VIDEO -->
+        <section id="panel-imgvideo" class="panel">
+          <div class="studio-split">
+            <div class="card">
+              <h2 data-i18n="nav_imgvideo">Image-to-Video</h2>
+              <p class="honest-note">Upload a JPG, PNG, or WebP frame (max 5 MB) to animate with camera motion.</p>
+              <div class="form-row">
+                <label for="imgFile" data-i18n="lbl_upload_img">Reference Image</label>
+                <input id="imgFile" type="file" accept="image/jpeg,image/png,image/webp" />
+              </div>
+              <div class="form-row">
+                <label for="imgVideoPrompt" data-i18n="lbl_motion">Motion Prompt</label>
+                <textarea id="imgVideoPrompt" rows="3" maxlength="800" placeholder="Slow camera push-in, gentle wind, atmospheric lighting…"></textarea>
+              </div>
+              <button id="btnImgVideo" class="btn-primary" type="button" data-i18n="btn_animate">Animate Image</button>
+              <div id="imgVideoProgress" class="progress-bar hidden"><div class="progress-fill"></div></div>
+              <div id="imgVideoNotice" class="notice hidden"></div>
+            </div>
+            <div class="card">
+              <h3 data-i18n="lbl_result">Animated Output</h3>
+              <div id="imgVideoResult" class="preview-box empty-preview">
+                <p class="muted-note">Your animated MP4 clip will appear here.</p>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- VOICE STUDIO -->
+        <section id="panel-voice" class="panel">
+          <div class="studio-split">
+            <div class="card">
+              <h2 data-i18n="nav_voice">AI Voice Studio</h2>
+              <p class="honest-note">
+                Native neural voices for English &amp; Amharic via edge-tts. Tigrinya falls back to Amharic Ethiopic voice (disclosed clearly).
+              </p>
+              <div class="form-row">
+                <label for="voiceGender" data-i18n="lbl_voice">Voice Gender</label>
+                <select id="voiceGender">
                   <option value="female">Female</option>
                   <option value="male">Male</option>
                 </select>
               </div>
-              <div>
-                <label for="set-genre" data-i18n="genre_label">Genre</label>
-                <select id="set-genre">
-                  <option value="cinematic">Cinematic</option>
-                  <option value="documentary">Documentary</option>
-                  <option value="education">Education</option>
-                  <option value="music">Music</option>
-                  <option value="news">News</option>
-                  <option value="story">Story</option>
-                  <option value="business">Business</option>
-                </select>
+              <div class="form-row">
+                <label for="voiceText" data-i18n="lbl_narration">Narration Text</label>
+                <textarea id="voiceText" rows="4" maxlength="600" placeholder="Type dialogue or narration text to synthesize…"></textarea>
+              </div>
+              <button id="btnVoice" class="btn-primary" type="button" data-i18n="btn_gen_voice">Generate Voice MP3</button>
+              <div id="voiceProgress" class="progress-bar hidden"><div class="progress-fill"></div></div>
+              <div id="voiceNotice" class="notice hidden"></div>
+            </div>
+            <div class="card">
+              <h3 data-i18n="lbl_result">Audio Player</h3>
+              <div id="voiceResult" class="preview-box empty-preview">
+                <p class="muted-note">Generated MP3 narration will play here.</p>
               </div>
             </div>
+          </div>
+        </section>
 
-            <p class="honest-note" data-i18n="payments_note">
-              Payments (Telebirr, Bank of Abyssinia, CBE) are not enabled yet during this prototype stage.
-            </p>
+        <!-- SAVED PROJECTS -->
+        <section id="panel-projects" class="panel">
+          <div class="card">
+            <div class="card-head">
+              <div>
+                <h2 data-i18n="nav_projects">Saved Film Projects</h2>
+                <span class="muted-note">Stored securely in your Telegram studio account.</span>
+              </div>
+              <button id="btnCreateFromProjects" class="btn-primary" type="button">+ New Film Project</button>
+            </div>
+            <div id="projectsList" class="projects-grid"></div>
+          </div>
+        </section>
 
-            <button type="submit" class="primary-btn" id="btn-save-settings" data-i18n="save_cta">
-              Save Settings
-            </button>
-          </form>
-          <div class="result-box hidden" id="res-settings" role="status" aria-live="polite"></div>
+        <!-- SETTINGS & ACCOUNT -->
+        <section id="panel-settings" class="panel">
+          <div class="studio-split">
+            <div class="card">
+              <h2 data-i18n="nav_settings">Studio Preferences</h2>
+              <div class="grid-2">
+                <div class="form-row">
+                  <label for="setLang" data-i18n="lbl_language">Language</label>
+                  <select id="setLang">
+                    <option value="en">English</option>
+                    <option value="ti">ትግርኛ (Tigrinya)</option>
+                    <option value="am">አማርኛ (Amharic)</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label for="setFormat" data-i18n="lbl_format">Default Aspect Ratio</label>
+                  <select id="setFormat">
+                    <option value="16:9">16:9 (Cinema)</option>
+                    <option value="9:16">9:16 (Vertical)</option>
+                    <option value="1:1">1:1 (Square)</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label for="setQuality" data-i18n="lbl_quality">Video Quality</label>
+                  <select id="setQuality">
+                    <option value="480p">480p (Fast / Free)</option>
+                    <option value="720p">720p (HD)</option>
+                    <option value="1080p">1080p (Full HD)</option>
+                    <option value="4k">4K (Pro API only)</option>
+                  </select>
+                </div>
+                <div class="form-row">
+                  <label for="setVoice" data-i18n="lbl_voice">Voice Gender</label>
+                  <select id="setVoice">
+                    <option value="female">Female</option>
+                    <option value="male">Male</option>
+                  </select>
+                </div>
+              </div>
+              <div class="form-row">
+                <label for="setGenre" data-i18n="lbl_genre">Default Film Genre (8 Styles)</label>
+                <select id="setGenre"></select>
+              </div>
+              <div class="toggle-stack">
+                <label class="switch-label">
+                  <input id="setSubtitles" type="checkbox" checked />
+                  <span>Burn / Export Subtitles (SRT) by default</span>
+                </label>
+                <label class="switch-label">
+                  <input id="setBgAudio" type="checkbox" />
+                  <span>Ambient Background Audio by default</span>
+                </label>
+                <label class="switch-label">
+                  <input id="setNotifications" type="checkbox" checked />
+                  <span>Telegram Studio Notifications</span>
+                </label>
+              </div>
+              <button id="btnSaveSettings" class="btn-primary" type="button" data-i18n="btn_save_settings">Save Preferences</button>
+              <div id="settingsNotice" class="notice hidden"></div>
+            </div>
+
+            <div class="card">
+              <h2 data-i18n="sec_account">Telegram Account &amp; Security</h2>
+              <div id="profileDetails" class="profile-box">
+                <p class="muted-note">Open via @GlobalAIStudio2027Bot on Telegram to authenticate your account.</p>
+              </div>
+              <div class="btn-group">
+                <button id="btnLoginSession" class="btn-secondary" type="button">Reconnect Session</button>
+                <button id="btnLogoutSession" class="btn-danger" type="button">Sign Out (Revoke)</button>
+              </div>
+              <p class="honest-note">Session tokens are SHA-256 hashed on the server and held strictly in page memory (never saved to localStorage).</p>
+
+              <div class="section-head">
+                <h3>Recent Usage History</h3>
+              </div>
+              <div id="recentHistoryList" class="history-list"></div>
+            </div>
+          </div>
         </section>
       </main>
-
-      <!-- Bottom Android Navigation -->
-      <nav class="bottom-nav" role="tablist" aria-label="Mini App navigation">
-        <button type="button" role="tab" id="tab-text-video" class="nav-btn active" data-target="text-video" aria-selected="true" aria-controls="panel-text-video">
-          <span class="nav-icon" aria-hidden="true">▶</span>
-          <span data-i18n="nav_tv">Video</span>
-        </button>
-        <button type="button" role="tab" id="tab-image-video" class="nav-btn" data-target="image-video" aria-selected="false" aria-controls="panel-image-video">
-          <span class="nav-icon" aria-hidden="true">▣</span>
-          <span data-i18n="nav_iv">Image</span>
-        </button>
-        <button type="button" role="tab" id="tab-script" class="nav-btn" data-target="script" aria-selected="false" aria-controls="panel-script">
-          <span class="nav-icon" aria-hidden="true">✎</span>
-          <span data-i18n="nav_sc">Script</span>
-        </button>
-        <button type="button" role="tab" id="tab-voice" class="nav-btn" data-target="voice" aria-selected="false" aria-controls="panel-voice">
-          <span class="nav-icon" aria-hidden="true">♪</span>
-          <span data-i18n="nav_vo">Voice</span>
-        </button>
-        <button type="button" role="tab" id="tab-movie" class="nav-btn" data-target="movie" aria-selected="false" aria-controls="panel-movie">
-          <span class="nav-icon" aria-hidden="true">▤</span>
-          <span data-i18n="nav_mv">Movie</span>
-        </button>
-        <button type="button" role="tab" id="tab-settings" class="nav-btn" data-target="settings" aria-selected="false" aria-controls="panel-settings">
-          <span class="nav-icon" aria-hidden="true">⚙</span>
-          <span data-i18n="nav_st">Lang</span>
-        </button>
-      </nav>
     </div>
+  </div>
 
-    <script src="./app.js" defer></script>
-  </body>
+  <script src="app.js"></script>
+</body>
 </html>

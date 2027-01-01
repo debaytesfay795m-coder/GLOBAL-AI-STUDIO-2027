@@ -72,7 +72,7 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
               onClick={() => setStageFilter(value)}
               className={`px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
                 stageFilter === value
-                  ? "bg-white dark:bg-slate-900 text-slate-900 dark:text-white shadow-sm"
+                  ? "bg-white dark:bg-[#0D1220] text-slate-900 dark:text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
               }`}
             >
@@ -84,8 +84,8 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Left file selector */}
-        <div className="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <div className="p-3 border-b border-slate-200 dark:border-slate-800">
+        <div className="lg:col-span-4 bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl overflow-hidden">
+          <div className="p-3 border-b border-slate-200 dark:border-[#1E2942]">
             <label htmlFor="file-search" className="sr-only">
               Search project files
             </label>
@@ -97,7 +97,7 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Filter files by name or role..."
-                className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-sky-500"
+                className="w-full pl-9 pr-3 py-2 text-sm bg-slate-50 dark:bg-[#080C17] border border-slate-200 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-blue-500"
               />
             </div>
           </div>
@@ -120,7 +120,7 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
                     setQuery("");
                     setStageFilter(0);
                   }}
-                  className="text-xs font-medium text-sky-700 dark:text-sky-400 hover:underline cursor-pointer"
+                  className="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline cursor-pointer"
                 >
                   Clear filters
                 </button>
@@ -135,7 +135,7 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
                     onClick={() => onSelectPath(file.path)}
                     className={`w-full text-left px-4 py-3 transition-colors cursor-pointer ${
                       isSelected
-                        ? "bg-sky-50 dark:bg-sky-950/40"
+                        ? "bg-blue-50 dark:bg-blue-950/40"
                         : "hover:bg-slate-50 dark:hover:bg-slate-800/50"
                     }`}
                   >
@@ -143,7 +143,7 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
                       <span
                         className={`font-mono text-xs truncate ${
                           isSelected
-                            ? "font-semibold text-sky-700 dark:text-sky-300"
+                            ? "font-semibold text-blue-700 dark:text-blue-300"
                             : "text-slate-800 dark:text-slate-200"
                         }`}
                       >
@@ -164,10 +164,10 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
         </div>
 
         {/* Right full code viewer */}
-        <div className="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden min-w-0">
+        <div className="lg:col-span-8 bg-white dark:bg-[#0D1220] border border-slate-200 dark:border-[#1E2942] rounded-xl overflow-hidden min-w-0">
           {activeFile ? (
             <>
-              <div className="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="px-5 py-4 border-b border-slate-200 dark:border-[#1E2942] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="min-w-0">
                   <h2 className="font-mono text-sm font-semibold text-slate-900 dark:text-white truncate">
                     global_ai_studio_bot/{activeFile.path}
@@ -200,7 +200,7 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
                   <button
                     type="button"
                     onClick={() => downloadSingleFile(activeFile)}
-                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-sky-600 hover:bg-sky-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="inline-flex items-center gap-1.5 px-3 py-2 text-xs font-medium text-white bg-blue-600 hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     Download
@@ -208,7 +208,7 @@ export function FilesView({ files, selectedPath, onSelectPath, loading }: FilesV
                 </div>
               </div>
 
-              <div className="px-5 py-2.5 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 text-xs text-slate-600 dark:text-slate-300">
+              <div className="px-5 py-2.5 bg-slate-50 dark:bg-[#080C17]/60 border-b border-slate-200 dark:border-[#1E2942] text-xs text-slate-600 dark:text-slate-300">
                 {activeFile.description}
               </div>
 

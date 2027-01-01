@@ -1,6 +1,7 @@
-FROM python:3.11-slim
 
-# Install FFmpeg and DejaVu fonts for watermarking text reliably
+
+FROM node:22-bookworm-slim
+
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     fonts-dejavu-core \
@@ -8,16 +9,14 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /app
 
-COPY requirements.txt .
-RUN pip install --no-cache-dir -r requirements.txt
-
 COPY . .
+
+WORKDIR /app/global_ai_studio_bot
+
+RUN npm install
 
 RUN mkdir -p data tmp_media
 
-# Run bot as a non-root user for basic container security
-RUN useradd --create-home appuser && chown -R appuser:appuser /app
-USER appuser
-
 EXPOSE 8080
-CMD ["python", "bot.py"]
+
+CMD ["npm", "start"]

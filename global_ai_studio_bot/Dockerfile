@@ -1,5 +1,3 @@
-
-
 FROM node:22-bookworm-slim
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
@@ -10,8 +8,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 WORKDIR /app
 
 COPY . .
-
-WORKDIR /app/global_ai_studio_bot
 
 RUN npm install
 

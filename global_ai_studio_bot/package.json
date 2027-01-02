@@ -3,10 +3,10 @@
   "version": "1.0.0",
   "description": "GLOBAL AI STUDIO 2027 — Premium Telegram AI Bot (Tigrinya/Amharic/English)",
   "type": "module",
-  "main": "app/index.js",
+  "main": "bot.js",
   "scripts": {
-    "start": "node app/index.js",
-    "dev": "node --watch app/index.js"
+    "start": "node bot.js",
+    "dev": "node --watch bot.js"
   },
   "engines": {
     "node": ">=18"

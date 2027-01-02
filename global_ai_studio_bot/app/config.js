@@ -88,12 +88,21 @@ export const SUPPORTED_GENRES = [
   "business"
 ];
 
-export const FILM_GENRES = Object.fromEntries(
-  SUPPORTED_GENRES.map((id) => [
-    id,
-    { id, label: id.charAt(0).toUpperCase() + id.slice(1) }
-    ])
-    );
+export const FILM_GENRES = {
+  drama: { id: "drama", label: "Drama", lighting: "soft natural light", camera: "close-up emotional shots", safetyNote: "family friendly drama" },
+  cinematic: { id: "cinematic", label: "Cinematic", lighting: "dramatic cinematic light", camera: "wide establishing shots", safetyNote: "PG-13 cinematic story" },
+  documentary: { id: "documentary", label: "Documentary", lighting: "natural daylight", camera: "handheld realistic shots", safetyNote: "factual and respectful" },
+  education: { id: "education", label: "Education", lighting: "bright clear light", camera: "clear instructional framing", safetyNote: "educational and safe" },
+  music: { id: "music", label: "Music", lighting: "colorful stage light", camera: "dynamic moving shots", safetyNote: "musical and joyful" },
+  news: { id: "news", label: "News", lighting: "clean studio light", camera: "straight news framing", safetyNote: "neutral news style" },
+  story: { id: "story", label: "Story", lighting: "warm storytelling light", camera: "medium narrative shots", safetyNote: "family friendly story" },
+  business: { id: "business", label: "Business", lighting: "modern office light", camera: "professional corporate shots", safetyNote: "professional business style" }
+};
+  
+    
+
+    
+    
 
 export const QUALITY_ORDER = {
   "480p": 1,

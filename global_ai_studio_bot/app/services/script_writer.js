@@ -1,8 +1,31 @@
 
-const LANG_NAMES = {
+export const LANG_NAMES = {
   ti: "Tigrinya (ትግርኛ)",
   am: "Amharic (አማርኛ)",
   en: "English",
+};
+
+export const INTERACTIONS_URL =
+  "https://generativelanguage.googleapis.com/v1beta/interactions";
+
+export function extractInteractionText(data) {
+  if (!data) return "";
+  if (typeof data === "string") return data;
+  if (data.output_text) return String(data.output_text);
+  if (data.output?.text) return String(data.output.text);
+  const outputs = data.outputs || data.steps || [];
+  for (const item of outputs) {
+    if (item?.text) return String(item.text);
+    const parts = item?.content || item?.parts || [];
+    const text = parts.map((p) => p?.text || "").join("").trim();
+    if (text) return text;
+  }
+  const parts = data.candidates?.[0]?.content?.parts || [];
+  return parts.map((p) => p?.text || "").join("").trim();
+}
+  
+  
+  
 };
 
 export class ScriptServiceError extends Error {

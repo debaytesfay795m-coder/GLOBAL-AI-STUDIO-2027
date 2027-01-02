@@ -26,7 +26,7 @@ export function extractInteractionText(data) {
   
   
   
-};
+
 
 export class ScriptServiceError extends Error {
   constructor(message) {

@@ -88,6 +88,13 @@ export const SUPPORTED_GENRES = [
   "business"
 ];
 
+export const FILM_GENRES = Object.fromEntries(
+  SUPPORTED_GENRES.map((id) => [
+    id,
+    { id, label: id.charAt(0).toUpperCase() + id.slice(1) }
+    ])
+    );
+
 export const QUALITY_ORDER = {
   "480p": 1,
   "720p": 2,
